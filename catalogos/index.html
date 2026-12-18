@@ -334,21 +334,38 @@ function delProv(pid){const its=S.items.filter(i=>i.prov===pid),ups=S.ups.filter
   for(let i=0;i<R.length;i+=400){const b=F.writeBatch(fs);R.slice(i,i+400).forEach(r=>b.delete(r));b.commit().catch(fail)}toast('Proveedor eliminado')}
 
 /* ---------- foto con IA (Firebase AI Logic / Gemini) ---------- */
+const TO=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j({code:'timeout'}),ms))]);
+const PROMPT='Esta imagen es una parte de una lista de precios de un proveedor de alimentos de Chile (puede no tener la fila de títulos). Extrae TODAS las filas de productos que se vean completas. Columnas típicas: categoría, producto, descripción (variedad, calibre, origen, formato), unidad y precio. Responde SOLO un arreglo JSON de arreglos, una fila por producto, así: [["categoria","producto","descripcion","unidad",precio]]. El precio es un número entero en pesos sin puntos ni símbolo ("$4.690" es 4690). Si una celda está vacía o no se lee, usa "". No inventes filas.';
+let AIM=null;
+async function aiModels(){if(AIM)return AIM;let ai;try{ai=await import(G+'firebase-ai.js')}catch(e){throw{ai:'Sin conexión para leer fotos. Intenta de nuevo con internet.'}}
+  const inst=ai.getAI(app,{backend:new ai.GoogleAIBackend()}),mk=(m,t)=>ai.getGenerativeModel(inst,{model:m,generationConfig:{responseMimeType:'application/json',temperature:0,...(t?{thinkingConfig:t}:{})}});
+  AIM=[()=>mk('gemini-2.5-flash',{thinkingBudget:0}),()=>mk('gemini-flash-latest',{thinkingLevel:'low'}),()=>mk('gemini-flash-latest',null)];return AIM}
+let okModel=0;
+async function readPart(b64,onTick){const M=await aiModels();let last;
+  for(let k=okModel;k<M.length;k++){
+    try{const model=M[k](),res=await TO(model.generateContentStream([PROMPT,{inlineData:{data:b64,mimeType:'image/jpeg'}}]),120000);
+      let txt='';const it=res.stream[Symbol.asyncIterator]();
+      for(;;){const n=await TO(it.next(),120000);if(n.done)break;try{txt+=n.value.text()}catch(e){}onTick(txt)}
+      txt=txt.replace(/^\s*```(json)?/i,'').replace(/```\s*$/,'');const j=JSON.parse(txt);okModel=k;return Array.isArray(j)?j:[]}
+    catch(e){last=e;const t=String(e&&((e.code||'')+' '+(e.message||'')));if(e&&e.code==='timeout')break;if(!/not.?found|404|unsupported|INVALID_ARGUMENT|400|thinking|Unknown name|SyntaxError|JSON/i.test(t)&&!(e instanceof SyntaxError))break}}
+  throw last}
 async function readImage(f){
   if(!app)throw{ai:'Primero entra con tu cuenta.'};
-  const img=await createImageBitmap(f),sc=Math.min(1,2000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-  const b64=c.toDataURL('image/jpeg',.9).split(',')[1];
-  const prompt='Esta imagen es una lista de precios o catálogo de un proveedor de alimentos de Chile. Extrae TODAS las filas de productos. Para cada una devuelve: categoria (si la lista agrupa por categoría, repítela en cada fila), producto, descripcion (variedad, calibre, origen, formato), unidad (Kilo, Und, Caja, Bandeja, etc.) y precio como número entero en pesos sin puntos ni símbolo (ejemplo: "$4.690" es 4690). No inventes datos: si una celda no se lee, déjala vacía. Responde solo con un arreglo JSON de objetos con las claves categoria, producto, descripcion, unidad, precio.';
-  let ai;try{ai=await import(G+'firebase-ai.js')}catch(e){throw{ai:'Sin conexión para leer fotos. Intenta de nuevo con internet.'}}
-  const inst=ai.getAI(app,{backend:new ai.GoogleAIBackend()});let last;
-  for(const m of['gemini-flash-latest','gemini-2.5-flash']){
-    try{const model=ai.getGenerativeModel(inst,{model:m,generationConfig:{responseMimeType:'application/json'}});
-      const r=await Promise.race([model.generateContent([prompt,{inlineData:{data:b64,mimeType:'image/jpeg'}}]),new Promise((_,j)=>setTimeout(()=>j({code:'timeout'}),90000))]);const j=JSON.parse(r.response.text());return(Array.isArray(j)?j:[]).filter(x=>x&&x.producto)}
-    catch(e){last=e;if(!/not.?found|404|unsupported/i.test(String(e&&(e.message||e.code))))break}}
-  const t=String(last&&((last.code||'')+' '+(last.message||'')));
-  if(last&&last.code==='timeout')throw{ai:'La lectura tardó demasiado (más de 90 segundos). Revisa que AI Logic esté activado en Firebase y tu conexión, y vuelve a intentar.'};
-  const det=' (detalle: '+t.replace(/\s+/g,' ').trim().slice(0,220)+')';
-  throw{ai:(/API_KEY_SERVICE_BLOCKED|API_KEY|referer|requests from this/i.test(t)?'La clave de Firebase no tiene permiso para usar la IA.':/api-not-enabled|has not been used|is disabled|SERVICE_DISABLED|firebasevertexai/i.test(t)?'La IA todavía no está activa en Firebase. Si la acabas de activar, espera unos minutos.':/quota|429|RESOURCE_EXHAUSTED/i.test(t)?'Se alcanzó el límite gratuito de lecturas por ahora. Intenta en unos minutos.':'No se pudo leer la foto.')+det}}
+  const img=await createImageBitmap(f),W=Math.min(img.width,1600),sc=W/img.width,H=Math.round(img.height*sc);
+  const n=Math.max(1,Math.min(4,Math.round(H/(W*0.9)))),step=Math.ceil(H/n),ov=Math.round(H*0.025),parts=[];
+  for(let k=0;k<n;k++){const y0=Math.max(0,k*step-ov),y1=Math.min(H,(k+1)*step+ov),c=document.createElement('canvas');c.width=W;c.height=y1-y0;
+    c.getContext('2d').drawImage(img,0,y0/sc,img.width,(y1-y0)/sc,0,0,W,y1-y0);parts.push(c.toDataURL('image/jpeg',.9).split(',')[1])}
+  const got=parts.map(()=>0),tick=()=>{$('uMsg').textContent=`Leyendo la foto con IA${n>1?' en '+n+' partes':''}… ${got.reduce((a,b)=>a+b,0)} productos leídos hasta ahora.`};tick();
+  let res;
+  try{res=await Promise.all(parts.map((b,k)=>readPart(b,t=>{got[k]=(t.match(/\]\s*,/g)||[]).length;tick()})))}
+  catch(last){const t=String(last&&((last.code||'')+' '+(last.message||'')));
+    if(last&&last.code==='timeout')throw{ai:'La lectura tardó demasiado. Prueba con una foto más nítida, recortada solo a la tabla, o usa el Excel.'};
+    const det=' (detalle: '+t.replace(/\s+/g,' ').trim().slice(0,220)+')';
+    throw{ai:(/API_KEY_SERVICE_BLOCKED|API_KEY|referer|requests from this/i.test(t)?'La clave de Firebase no tiene permiso para usar la IA.':/api-not-enabled|has not been used|is disabled|SERVICE_DISABLED|firebasevertexai/i.test(t)?'La IA todavía no está activa en Firebase. Si la acabas de activar, espera unos minutos.':/quota|429|RESOURCE_EXHAUSTED/i.test(t)?'Se alcanzó el límite gratuito de lecturas por ahora. Intenta en unos minutos.':'No se pudo leer la foto.')+det}}
+  const out=[],seen=new Set();
+  for(const arr of res)for(const r of arr){const o=Array.isArray(r)?{categoria:r[0],producto:r[1],descripcion:r[2],unidad:r[3],precio:r[4]}:r;if(!o||!o.producto)continue;
+    const k=norm([o.producto,o.descripcion,o.unidad,o.precio].join('|'));if(seen.has(k))continue;seen.add(k);out.push(o)}
+  return out}
 
 /* ---------- Excel ---------- */
 $('xls').onclick=()=>{if(!window.XLSX)return toast('No se pudo cargar Excel. Revisa internet.');
