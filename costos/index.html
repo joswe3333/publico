@@ -71,10 +71,11 @@ label{display:block;font-size:14px;font-weight:500;margin:10px 0 4px}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding-block:18px}
 .kpi{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px 16px}
 .kpi span{display:block;font-size:14px;color:var(--mut)}
-.kpi b{display:block;font-size:clamp(24px,3.4vw,34px);font-weight:700;line-height:1.15;margin-top:2px}
+.kpi b{display:block;font-size:clamp(19px,5.2vw,34px);font-weight:700;line-height:1.15;margin-top:2px}
 .kpi small{font-size:13px;color:var(--mut)}
 .kpi.big{background:var(--acs);border-color:transparent}
-@media(max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.kpi{padding:12px}}
+@media(min-width:761px){.kpi b{font-size:clamp(22px,2.4vw,34px)}}
 </style>
 <section class="wrap kpis" id="kpis" aria-label="Resumen del mes"></section>
 
@@ -110,20 +111,13 @@ td .d{display:block;font-size:12px;color:var(--mut)}
 </style>
 <section class="wrap main">
   <div class="card">
-    <h2>Registrar</h2>
-    <div class="seg" role="group" aria-label="Qué registrar"><button type="button" id="tC" aria-pressed="true">Compra</button><button type="button" id="tV" aria-pressed="false">Ventas del día</button></div>
+    <h2>Registrar día</h2>
     <form id="rf" autocomplete="off">
       <label for="fD">Fecha</label><input id="fD" type="date">
-      <div id="fComp">
-        <label for="fP">Proveedor</label><input id="fP" list="provs" maxlength="50" placeholder="Ej.: Distribuidora del Sur">
-        <datalist id="provs"></datalist>
-        <div class="r2"><div><label for="fM">Monto</label><input id="fM" inputmode="numeric" placeholder="$ 0"></div><div><label for="fN">N° factura o nota</label><input id="fN" maxlength="40" placeholder="Opcional"></div></div>
-      </div>
-      <div id="fVen" hidden>
-        <div class="r3"><div><label for="vA">Argentina</label><input id="vA" inputmode="numeric" placeholder="$ 0"></div><div><label for="vJ">Japonés</label><input id="vJ" inputmode="numeric" placeholder="$ 0"></div><div><label for="vT">Tanta</label><input id="vT" inputmode="numeric" placeholder="$ 0"></div></div>
-        <p class="hint" id="vH"></p>
-      </div>
-      <button class="pri" type="submit" id="rGo">Agregar compra</button>
+      <label for="fM">Compras del día (total)</label><input id="fM" inputmode="numeric" placeholder="$ 0">
+      <div class="r3"><div><label for="vA">Argentina</label><input id="vA" inputmode="numeric" placeholder="$ 0"></div><div><label for="vJ">Japonés</label><input id="vJ" inputmode="numeric" placeholder="$ 0"></div><div><label for="vT">Tanta</label><input id="vT" inputmode="numeric" placeholder="$ 0"></div></div>
+      <p class="hint" style="margin-top:4px">Ventas del día por local.</p><p class="hint" id="vH"></p>
+      <button class="pri" type="submit" id="rGo">Guardar día</button>
       <p class="hint" id="rMsg" role="status"></p>
     </form>
   </div>
@@ -152,7 +146,7 @@ td .d{display:block;font-size:12px;color:var(--mut)}
 <section class="wrap ch">
   <div class="card"><h2>Día a día</h2><div class="bars" id="bars"></div><div class="blab" id="blab"></div>
     <div class="leg"><span><b style="background:var(--ac)"></b>Compras</span><span><b style="background:var(--ink2)"></b>Ventas</span></div></div>
-  <div class="card"><h2>Ventas por local</h2><div id="locs"></div><h2 style="margin-top:18px">Principales proveedores</h2><div id="provl"></div></div>
+  <div class="card"><h2>Ventas por local</h2><div id="locs"></div></div>
 </section>
 
 <style>
@@ -163,7 +157,7 @@ td .d{display:block;font-size:12px;color:var(--mut)}
 <section class="wrap tools">
   <div class="card"><h2>Meta de costo</h2><p class="mut" style="margin:0">Porcentaje máximo de compras sobre ventas. Bajo la meta se ve verde; hasta 5 puntos sobre ella, ámbar; más arriba, rojo.</p>
     <div class="row"><input id="meta" inputmode="decimal" style="width:7em" aria-label="Meta de costo en porcentaje"><span style="align-self:center">%</span></div></div>
-  <div class="card"><h2>Excel</h2><p class="mut" style="margin:0">Descarga el mes con el detalle diario y cada compra, o carga un respaldo.</p>
+  <div class="card"><h2>Excel</h2><p class="mut" style="margin:0">Descarga el mes con las compras y ventas de cada día, o carga un respaldo.</p>
     <div class="row"><button id="xls">Descargar mes en Excel</button></div>
     <label for="bak">Importar respaldo (.json)</label><input id="bak" type="file" accept=".json,application/json"></div>
   <div class="card"><h2>Cuenta</h2><p class="mut" style="margin:0">Conectado como <b id="who"></b>. Solo esta cuenta ve estos costos. <span id="net"></span></p>
@@ -181,9 +175,7 @@ td .d{display:block;font-size:12px;color:var(--mut)}
 </style>
 <div class="dlg" id="dlg" hidden><div class="dbox" role="dialog" aria-modal="true" aria-labelledby="dT">
   <h2 id="dT"></h2>
-  <h3 style="font-size:17px;margin-top:6px">Compras</h3>
-  <div id="dC"></div>
-  <button type="button" id="dAdd" style="margin-top:8px">+ Agregar compra</button>
+  <label for="dCm">Compras del día (total)</label><input id="dCm" inputmode="numeric">
   <h3 style="font-size:17px;margin-top:18px">Ventas</h3>
   <div class="r3"><div><label for="dA">Argentina</label><input id="dA" inputmode="numeric"></div><div><label for="dJ">Japonés</label><input id="dJ" inputmode="numeric"></div><div><label for="dTn">Tanta</label><input id="dTn" inputmode="numeric"></div></div>
   <div id="dSinW"><label for="dSin">Venta total sin desglose por local</label><input id="dSin" inputmode="numeric"><p class="hint">Viene de la planilla, donde ese día no estaba separado por local. Si escribes las ventas por local, reemplazan este total.</p></div>
@@ -213,7 +205,7 @@ const LOCS=[['arg','Argentina'],['jap','Japonés'],['tan','Tanta']];
 const S={days:{},meta:40,month:today().slice(0,7),tab:'c',edit:null};
 let F=null,auth=null,fs=null,U=null,unsub=[],tt;
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',3500)}
-const dayC=d=>(d?.compras||[]).reduce((a,x)=>a+(+x.monto||0),0);
+const dayC=d=>!d?0:d.compra!=null?(+d.compra||0):(d.compras||[]).reduce((a,x)=>a+(+x.monto||0),0);
 const dayV=d=>d?(LOCS.reduce((a,[k])=>a+(+d.ventas?.[k]||0),0)+(+d.ventaSin||0)):0;
 const lvl=p=>!isFinite(p)?'':p<=S.meta/100?'g':p<=S.meta/100+.05?'w':'o';
 function weeksOf(m){const[y,mm]=m.split('-').map(Number),first=new Date(y,mm-1,1),last=new Date(y,mm,0),W=[];
@@ -228,7 +220,7 @@ function render(){
   const C=dm.reduce((a,d)=>a+dayC(d),0),V=dm.reduce((a,d)=>a+dayV(d),0),P=C/V;
   const pC=pm.reduce((a,d)=>a+dayC(d),0),pV=pm.reduce((a,d)=>a+dayV(d),0),pP=pC/pV;
   $('kpis').innerHTML=`<div class="kpi"><span>Ventas del mes</span><b>${$f(V)}</b><small>${dm.filter(d=>dayV(d)>0).length} días con ventas</small></div>
-  <div class="kpi"><span>Compras del mes</span><b>${$f(C)}</b><small>${dm.reduce((a,d)=>a+(d.compras||[]).length,0)} compras registradas</small></div>
+  <div class="kpi"><span>Compras del mes</span><b>${$f(C)}</b><small>${dm.filter(d=>dayC(d)>0).length} días con compras</small></div>
   <div class="kpi big"><span>Costo (compras ÷ ventas)</span><b class="${lvl(P)}">${pct(P)}</b><small>Meta ${S.meta.toLocaleString('es-CL')} %${isFinite(pP)?' · mes anterior '+pct(pP):''}</small></div>
   <div class="kpi"><span>Ventas − compras</span><b>${$f(V-C)}</b><small>${V?'Queda el '+pct(1-P)+' de lo vendido':'Sin ventas aún'}</small></div>`;
 
@@ -254,44 +246,32 @@ function render(){
   // locales
   const lv=LOCS.map(([k,nm])=>[nm,dm.reduce((a,d)=>a+(+d.ventas?.[k]||0),0)]),sin=dm.reduce((a,d)=>a+(+d.ventaSin||0),0),lm=Math.max(1,...lv.map(x=>x[1]),sin);
   $('locs').innerHTML=lv.concat(sin?[['Sin desglose',sin]]:[]).map(([nm,v])=>`<div class="hb"><div><span>${nm}</span><b>${$f(v)}</b></div><p><i style="width:${v/lm*100}%"></i></p></div>`).join('')+(sin?'<p class="hint">"Sin desglose" son días de la planilla con la venta total, sin separar por local.</p>':'');
-  const pv={};dm.forEach(d=>(d.compras||[]).forEach(x=>{const k=(x.prov||'').trim()||'Sin proveedor';pv[k]=(pv[k]||0)+(+x.monto||0)}));
-  const pl=Object.entries(pv).sort((a,b)=>b[1]-a[1]).slice(0,6),pmx=Math.max(1,...pl.map(x=>x[1]));
-  $('provl').innerHTML=pl.length?pl.map(([nm,v])=>`<div class="hb"><div><span>${esc(nm)}</span><b>${$f(v)} <span class="mut">${pct(v/C)}</span></b></div><p><i style="width:${v/pmx*100}%;background:var(--ac)"></i></p></div>`).join(''):'<p class="mut">Aún no hay compras este mes.</p>';
-  const all=new Set();Object.values(S.days).forEach(d=>(d.compras||[]).forEach(x=>x.prov&&all.add(x.prov)));$('provs').innerHTML=[...all].sort().map(p=>`<option value="${esc(p)}">`).join('');
   if(document.activeElement!==$('meta'))$('meta').value=S.meta.toLocaleString('es-CL');
   ventasHint();
 }
 
 /* ---------- registrar ---------- */
-function setTab(t){S.tab=t;$('tC').setAttribute('aria-pressed',t==='c');$('tV').setAttribute('aria-pressed',t==='v');$('fComp').hidden=t!=='c';$('fVen').hidden=t!=='v';$('rGo').textContent=t==='c'?'Agregar compra':'Guardar ventas';$('rMsg').textContent='';if(t==='v')fillV()}
-function fillV(){const d=S.days[$('fD').value];$('vA').value=fmtIn(d?.ventas?.arg);$('vJ').value=fmtIn(d?.ventas?.jap);$('vT').value=fmtIn(d?.ventas?.tan);ventasHint()}
-function ventasHint(){const d=S.days[$('fD').value];$('vH').textContent=d&&dayV(d)?`Ese día ya tiene ventas por ${$f(dayV(d))}. Al guardar se reemplazan.`:''}
-$('tC').onclick=()=>setTab('c');$('tV').onclick=()=>setTab('v');
-$('fD').onchange=()=>{if(S.tab==='v')fillV()};
-document.querySelectorAll('#fM,#vA,#vJ,#vT,#dA,#dJ,#dTn,#dSin').forEach(i=>i.addEventListener('input',e=>{const n=pint(e.target.value);e.target.value=n?n.toLocaleString('es-CL'):'';if(i.closest('#dlg'))dSum()}));
-$('rf').addEventListener('submit',e=>{e.preventDefault();if(!U)return;const date=$('fD').value||today(),d=structuredClone(S.days[date]||{id:date,date,compras:[],ventas:{}});
-  if(S.tab==='c'){const m=pint($('fM').value);if(!m){$('rMsg').textContent='Escribe el monto.';$('fM').focus();return}
-    d.compras=(d.compras||[]).concat({id:uid(),prov:$('fP').value.trim(),monto:m,nota:$('fN').value.trim()});
-    saveDay(d);$('rMsg').textContent=`Compra de ${$f(m)} agregada al ${pd(date).getDate()}/${pd(date).getMonth()+1}.`;$('fM').value='';$('fN').value='';$('fM').focus()}
-  else{const v={arg:pint($('vA').value),jap:pint($('vJ').value),tan:pint($('vT').value)};if(!v.arg&&!v.jap&&!v.tan){$('rMsg').textContent='Escribe al menos la venta de un local.';return}
-    d.ventas=v;delete d.ventaSin;delete d.ventaPartes;saveDay(d);$('rMsg').textContent=`Ventas del ${pd(date).getDate()}/${pd(date).getMonth()+1} guardadas: ${$f(v.arg+v.jap+v.tan)}.`}
+let dirty=false;$('rf').addEventListener('input',()=>{dirty=true});
+function fillV(){dirty=false;const d=S.days[$('fD').value];$('fM').value=fmtIn(dayC(d));$('vA').value=fmtIn(d?.ventas?.arg);$('vJ').value=fmtIn(d?.ventas?.jap);$('vT').value=fmtIn(d?.ventas?.tan);ventasHint()}
+function ventasHint(){const d=S.days[$('fD').value];$('vH').textContent=d&&(dayC(d)||dayV(d))?`Ese día ya tiene datos: compras ${$f(dayC(d))}, ventas ${$f(dayV(d))}. Al guardar se reemplazan.`+(d.ventaSin?' Viene sin desglose por local.':''):''}
+$('fD').onchange=()=>{fillV();$('rMsg').textContent=''};
+document.querySelectorAll('#fM,#vA,#vJ,#vT,#dCm,#dA,#dJ,#dTn,#dSin').forEach(i=>i.addEventListener('input',e=>{const n=pint(e.target.value);e.target.value=n?n.toLocaleString('es-CL'):'';if(i.closest('#dlg'))dSum()}));
+$('rf').addEventListener('submit',e=>{e.preventDefault();if(!U)return;const date=$('fD').value||today(),old=S.days[date];
+  const c=pint($('fM').value),v={arg:pint($('vA').value),jap:pint($('vJ').value),tan:pint($('vT').value)},vs=v.arg+v.jap+v.tan;
+  if(!c&&!vs){$('rMsg').textContent='Escribe las compras o al menos la venta de un local.';return}
+  const d={id:date,date,compra:c,ventas:v};if(!vs&&old?.ventaSin)d.ventaSin=old.ventaSin;
+  saveDay(d);dirty=false;$('rMsg').textContent=`Guardado el ${pd(date).getDate()}/${pd(date).getMonth()+1}: compras ${$f(c)}, ventas ${$f(dayV(d))}${dayV(d)?' · costo '+pct(c/dayV(d)):''}.`;
   if(date.slice(0,7)!==S.month){S.month=date.slice(0,7);render()}});
 
 /* ---------- editar día ---------- */
-function cRow(x){return`<div class="cl" data-id="${esc(x.id)}"><input class="cp" value="${esc(x.prov)}" list="provs" placeholder="Proveedor" aria-label="Proveedor"><input class="cm" inputmode="numeric" value="${fmtIn(x.monto)}" placeholder="$ 0" aria-label="Monto"><button type="button" class="cx" aria-label="Quitar compra">✕</button></div>${x.nota?`<p class="hint" style="margin:2px 0 0">${esc(x.nota)}</p>`:''}`}
-function openDay(date){const d=S.days[date]||{id:date,date,compras:[],ventas:{}};S.edit=structuredClone(d);const dd=pd(date);
+function openDay(date){const d=S.days[date]||{id:date,date,ventas:{}};S.edit={...d};const dd=pd(date);
   $('dT').textContent=dd.toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'});
-  $('dC').innerHTML=(d.compras||[]).map(cRow).join('')||'<p class="mut" id="dNone">Sin compras este día.</p>';
-  $('dA').value=fmtIn(d.ventas?.arg);$('dJ').value=fmtIn(d.ventas?.jap);$('dTn').value=fmtIn(d.ventas?.tan);$('dSin').value=fmtIn(d.ventaSin);$('dSinW').hidden=!d.ventaSin;
-  dSum();$('dlg').hidden=false}
-function readDay(){const d=S.edit;d.compras=[...document.querySelectorAll('#dC .cl')].map(r=>{const o=(S.edit.compras||[]).find(x=>x.id===r.dataset.id)||{};return{id:r.dataset.id,prov:r.querySelector('.cp').value.trim(),monto:pint(r.querySelector('.cm').value),nota:o.nota||''}}).filter(x=>x.monto>0);
-  d.ventas={arg:pint($('dA').value),jap:pint($('dJ').value),tan:pint($('dTn').value)};const s=pint($('dSin').value);
-  if(d.ventas.arg||d.ventas.jap||d.ventas.tan||!s){delete d.ventaSin;delete d.ventaPartes}else d.ventaSin=s;return d}
+  $('dCm').value=fmtIn(dayC(d));$('dA').value=fmtIn(d.ventas?.arg);$('dJ').value=fmtIn(d.ventas?.jap);$('dTn').value=fmtIn(d.ventas?.tan);$('dSin').value=fmtIn(d.ventaSin);$('dSinW').hidden=!d.ventaSin;
+  dSum();$('dlg').hidden=false;setTimeout(()=>$('dCm').focus(),50)}
+function readDay(){const d={id:S.edit.date,date:S.edit.date,compra:pint($('dCm').value),ventas:{arg:pint($('dA').value),jap:pint($('dJ').value),tan:pint($('dTn').value)}},s=pint($('dSin').value);
+  if(!(d.ventas.arg||d.ventas.jap||d.ventas.tan)&&s)d.ventaSin=s;return d}
 function dSum(){const d=readDay(),c=dayC(d),v=dayV(d);$('dSum').textContent=`Compras ${$f(c)} · Ventas ${$f(v)}${v?' · Costo '+pct(c/v):''}`}
-$('dC').addEventListener('click',e=>{if(e.target.classList.contains('cx')){const r=e.target.closest('.cl'),n=r.nextElementSibling;if(n&&n.tagName==='P')n.remove();r.remove();dSum()}});
-$('dC').addEventListener('input',e=>{if(e.target.classList.contains('cm')){const n=pint(e.target.value);e.target.value=n?n.toLocaleString('es-CL'):''}dSum()});
-$('dAdd').onclick=()=>{$('dNone')?.remove();const id=uid();S.edit.compras=(S.edit.compras||[]).concat({id,prov:'',monto:0,nota:''});$('dC').insertAdjacentHTML('beforeend',cRow({id,prov:'',monto:0}));$('dC').querySelector(`[data-id="${id}"] .cp`).focus()};
-$('dOk').onclick=()=>{saveDay(readDay());$('dlg').hidden=true;toast('Día guardado')};
+$('dOk').onclick=()=>{saveDay(readDay());$('dlg').hidden=true;toast('Día guardado');if($('fD').value===S.edit.date)fillV()};
 $('dNo').onclick=()=>{$('dlg').hidden=true};
 $('dlg').addEventListener('click',e=>{if(e.target.id==='dlg')$('dlg').hidden=true});
 addEventListener('keydown',e=>{if(e.key==='Escape')$('dlg').hidden=true});
@@ -300,7 +280,7 @@ $('prev').onclick=()=>{S.month=mAdd(S.month,-1);render()};$('next').onclick=()=>
 $('meta').addEventListener('change',e=>{const v=parseFloat(String(e.target.value).replace(',','.'));if(v>0&&v<100){S.meta=v;if(U)F.setDoc(F.doc(fs,'users',U.uid,'costos_cfg','main'),{meta:v}).catch(()=>{});render()}else e.target.value=S.meta});
 
 /* ---------- Firebase ---------- */
-function saveDay(d){if(!U)return;d.upd=Date.now();const empty=!(d.compras||[]).length&&!dayV(d);
+function saveDay(d){if(!U)return;d.upd=Date.now();delete d.compras;const empty=!dayC(d)&&!dayV(d);
   S.days[d.date]=d;if(empty)delete S.days[d.date];render();
   const r=F.doc(fs,'users',U.uid,'costos',d.date);(empty?F.deleteDoc(r):F.setDoc(r,d)).catch(er=>toast('No se pudo guardar ('+er.code+')'))}
 const FB={apiKey:"AIzaSyATiq9Cd94lIvYbin93UpryCiiqDQGsaP8",authDomain:"finanzas-50168.firebaseapp.com",projectId:"finanzas-50168",storageBucket:"finanzas-50168.firebasestorage.app",messagingSenderId:"944178970745",appId:"1:944178970745:web:6445f3673765e81de394a8"};
@@ -314,7 +294,7 @@ function showLogin(on,t){$('login').hidden=!on;if(t!==undefined)$('lIntro').text
   au.onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];U=u;S.days={};
     if(!u){showLogin(true,'Entra con tu correo. Es la misma cuenta de tus otras apps.');render();return}
     showLogin(false);$('who').textContent=u.email;
-    unsub.push(st.onSnapshot(st.collection(fs,'users',u.uid,'costos'),{includeMetadataChanges:true},s=>{const o={};s.docs.forEach(d=>{o[d.id]={...d.data(),date:d.id}});S.days=o;
+    unsub.push(st.onSnapshot(st.collection(fs,'users',u.uid,'costos'),{includeMetadataChanges:true},s=>{const o={};s.docs.forEach(d=>{o[d.id]={...d.data(),date:d.id}});S.days=o;if(!dirty)fillV();
       $('net').textContent=!navigator.onLine||s.metadata.fromCache?'Sin conexión: se sube al reconectar.':s.metadata.hasPendingWrites?'Guardando…':'Sincronizado en tiempo real.';if($('dlg').hidden)render()},e=>toast('No se pudieron leer los datos ('+e.code+')')));
     unsub.push(st.onSnapshot(st.doc(fs,'users',u.uid,'costos_cfg','main'),s=>{if(s.exists()&&s.data().meta)S.meta=s.data().meta;render()},()=>{}));
   });
@@ -332,11 +312,11 @@ $('xls').onclick=()=>{if(!window.XLSX){toast('No se pudo cargar Excel. Revisa in
   const m=S.month,W=weeksOf(m),rows=[],det=[];
   W.forEach((w,i)=>{let wc=0,wv=0;w.filter(x=>x.slice(0,7)===m).forEach(x=>{const d=S.days[x],c=dayC(d),v=dayV(d);wc+=c;wv+=v;
     rows.push({Fecha:x.split('-').reverse().join('-'),Día:DN[pd(x).getDay()],Compras:c,Argentina:+d?.ventas?.arg||0,Japonés:+d?.ventas?.jap||0,Tanta:+d?.ventas?.tan||0,'Venta sin desglose':+d?.ventaSin||0,Ventas:v,'% costo':v?Math.round(c/v*1000)/10:''});
-    (d?.compras||[]).forEach(z=>det.push({Fecha:x.split('-').reverse().join('-'),Proveedor:z.prov||'',Monto:z.monto,Nota:z.nota||''}))});
+    });
     rows.push({Fecha:'SEMANA '+(i+1),Compras:wc,Ventas:wv,'% costo':wv?Math.round(wc/wv*1000)/10:''},{})});
   const dm=Object.values(S.days).filter(d=>d.date.slice(0,7)===m),C=dm.reduce((a,d)=>a+dayC(d),0),V=dm.reduce((a,d)=>a+dayV(d),0);
   rows.push({Fecha:'TOTAL MES',Compras:C,Ventas:V,'% costo':V?Math.round(C/V*1000)/10:''});
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Resumen');XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(det),'Compras');
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Resumen');
   XLSX.writeFile(wb,'costos_'+m+'.xlsx')};
 $('bak').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f||!U)return;
   try{const j=JSON.parse(await f.text()),D=(j.dias||[]).filter(d=>d&&/^\d{4}-\d{2}-\d{2}$/.test(d.date));if(!D.length){toast('El archivo no trae días');return}
@@ -346,7 +326,7 @@ $('bak').addEventListener('change',async e=>{const f=e.target.files[0];e.target.
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 addEventListener('online',render);addEventListener('offline',()=>{$('net').textContent='Sin conexión: se sube al reconectar.'});
 
-$('fD').value=today();setTab('c');render();
+$('fD').value=today();render();fillV();
 }
 </script>
 </body>
