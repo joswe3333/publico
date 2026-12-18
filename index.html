@@ -34,6 +34,29 @@ pre,.scroll{overflow-x:auto}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
+<style>
+.auth{position:fixed;inset:0;z-index:20;background:var(--cob);display:grid;place-items:center;padding:16px;padding-top:max(16px,env(safe-area-inset-top));overflow:auto}
+.auth[hidden]{display:none}
+.abox{background:var(--bg);border-radius:16px;padding:clamp(20px,4vw,32px);width:min(420px,100%)}
+.abox h2{font-size:32px;margin-bottom:6px}
+.abox form{display:grid;gap:4px}
+.abox form[hidden]{display:none}
+.abox label{font-size:14px;font-weight:500;margin-top:10px}
+.abox button{width:100%;margin-top:10px}
+.abox .lnk{border:0;background:none;color:var(--cobt);text-decoration:underline;min-height:40px}
+</style>
+<div class="auth" id="auth"><div class="abox">
+  <h2>Mis finanzas</h2>
+  <p class="muted" id="aIntro">Cargando…</p>
+  <form id="aForm" hidden autocomplete="on">
+    <label for="aEmail">Correo</label><input id="aEmail" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" inputmode="email">
+    <label for="aPass">Contraseña</label><input id="aPass" type="password" autocomplete="current-password">
+    <button class="pri" type="submit">Entrar</button>
+    <button type="button" id="aUp">Crear cuenta nueva</button>
+    <button type="button" class="lnk" id="aReset">Olvidé mi contraseña</button>
+    <p class="muted" id="aMsg" role="status" style="margin:8px 0 0"></p>
+  </form>
+</div></div>
 
 <style>
 .top{background:var(--cob);color:#fff}
@@ -99,7 +122,7 @@ form .pri{width:100%;margin-top:16px;font-size:17px}
         <div><label for="fFecha">Fecha</label><input id="fFecha" type="date" required></div>
       </div>
       <button class="pri" type="submit">Agregar</button>
-      <div style="display:flex;gap:10px;align-items:center;margin-top:12px"><p class="muted" id="store" style="margin:0;flex:1"></p><button type="button" id="refresh" aria-label="Actualizar ahora">↻ Actualizar</button></div>
+      <p class="muted" id="store" style="margin:12px 0 0"></p>
     </form>
   </div>
   <div>
@@ -150,6 +173,7 @@ th{text-align:start;font-size:13px;color:var(--mute);font-weight:500;padding:8px
 td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
 td.m,th.m{text-align:end;font-variant-numeric:tabular-nums;font-family:var(--hd)}
 td.inc{color:var(--cobt)}
+@media(max-width:600px){td.m{text-align:start}}
 .del{min-height:36px;padding:0 10px;font-size:14px;background:transparent}
 .empty{background:var(--zone);border-radius:12px;padding:28px;text-align:center}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
@@ -170,15 +194,10 @@ td.inc{color:var(--cobt)}
 .gh .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 @media(max-width:700px){.gh form{grid-template-columns:minmax(0,1fr)}}
 </style>
-<section class="gh" id="github"><div class="wrap">
-  <h2>Conexión con GitHub</h2>
-  <p class="muted" style="margin:-6px 0 0"><span id="gState"></span>. Los movimientos se guardan en el archivo finanzas.json de tu repositorio privado de datos y se sincronizan entre tus dispositivos. El token queda solo en este teléfono.</p>
-  <form id="gForm" autocomplete="off">
-    <div><label for="gOwner">Usuario de GitHub</label><input id="gOwner" autocapitalize="off" spellcheck="false" placeholder="tu-usuario"></div>
-    <div><label for="gRepo">Repositorio de datos (privado)</label><input id="gRepo" autocapitalize="off" spellcheck="false" placeholder="mis-finanzas-datos"></div>
-    <div><label for="gToken">Token de acceso</label><input id="gToken" type="password" autocapitalize="off" spellcheck="false"></div>
-    <div class="acts"><button class="pri" type="submit">Guardar y conectar</button><button type="button" id="gOff">Desconectar</button><span class="muted" id="gMsg" role="status"></span></div>
-  </form>
+<section class="gh" id="cuenta"><div class="wrap">
+  <h2>Tu cuenta</h2>
+  <p class="muted" style="margin:-6px 0 0">Conectado como <b id="who"></b>. Tus datos se guardan en Firebase y se actualizan al instante en todos los dispositivos donde entres con este correo.</p>
+  <div class="acts" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px"><button type="button" class="pri" id="imp" hidden>Traer mis datos anteriores</button><button type="button" id="out">Cerrar sesión</button><span class="muted" id="impMsg" role="status"></span></div>
 </div></section>
 
 <style>
@@ -211,61 +230,71 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const S={tx:[],bud:{},month:today().slice(0,7),type:'gasto',mode:'mem'};
 let lastDel=null,tt;
 
-/* ---------- almacenamiento: teléfono + GitHub ---------- */
+/* ---------- almacenamiento: Firebase en tiempo real ---------- */
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let CFG=LS.get('mf-gh',null),pending=LS.get('mf-pend',[]),syncing=false,again=false,lastSha=LS.get('mf-sha',null),quiet=false;
-const FILE='finanzas.json';
-function saveLocal(){LS.set('mf-tx',S.tx);LS.set('mf-bud',S.bud);LS.set('mf-pend',pending)}
-function applyOp(st,o){if(o.k==='put')st.tx=st.tx.filter(x=>x.id!==o.t.id).concat(o.t);else if(o.k==='del')st.tx=st.tx.filter(x=>x.id!==o.id);else if(o.k==='bud'){if(o.v>0)st.bud[o.c]=o.v;else delete st.bud[o.c]}}
-function op(o){applyOp(S,o);pending.push(o);saveLocal();render();sync()}
-const putTx=t=>op({k:'put',t});
-const delTx=id=>op({k:'del',id});
-const putBud=(c,v)=>op({k:'bud',c,v});
-function b64e(str){const by=new TextEncoder().encode(str);let s='';for(let i=0;i<by.length;i+=8192)s+=String.fromCharCode.apply(null,by.subarray(i,i+8192));return btoa(s)}
-function b64d(b){const s=atob(b.replace(/\s/g,''));const by=new Uint8Array(s.length);for(let i=0;i<s.length;i++)by[i]=s.charCodeAt(i);return new TextDecoder().decode(by)}
-function hdr(c){return{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}}
-const api=c=>`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`;
-async function ghGet(){const r=await fetch(api(CFG)+'/contents/'+FILE,{headers:hdr(CFG),cache:'no-store'});if(r.status===404)return null;if(!r.ok)throw Object.assign(new Error('GitHub respondió '+r.status),{status:r.status});const j=await r.json();const d=JSON.parse(b64d(j.content||''));return{sha:j.sha,data:{tx:d.tx||[],bud:d.bud||{}}}}
-async function ghPut(data,sha){const r=await fetch(api(CFG)+'/contents/'+FILE,{method:'PUT',headers:hdr(CFG),body:JSON.stringify({message:'Actualizar finanzas '+new Date().toLocaleString('es-CL'),content:b64e(JSON.stringify(data)),...(sha?{sha}:{})})});if(!r.ok)throw Object.assign(new Error('GitHub respondió '+r.status),{status:r.status})}
+const FB={apiKey:"AIzaSyATiq9Cd94lIvYbin93UpryCiiqDQGsaP8",authDomain:"finanzas-50168.firebaseapp.com",projectId:"finanzas-50168",storageBucket:"finanzas-50168.firebasestorage.app",messagingSenderId:"944178970745",appId:"1:944178970745:web:6445f3673765e81de394a8"};
+const G='https://www.gstatic.com/firebasejs/11.0.2/';
+let F=null,auth=null,fs=null,U=null,unsub=[],later=false;
 function status(t){$('store').textContent=t}
-async function sync(){
-  if(!CFG){status('Guardando solo en este teléfono. Conecta GitHub abajo para respaldar y sincronizar.');return}
-  if(!navigator.onLine){status(`Sin internet: ${pending.length} cambio(s) se subirán al volver la conexión.`);return}
-  if(syncing){again=true;return}
-  syncing=true;if(!quiet)status('Sincronizando con GitHub…');
+const fail=e=>toast('No se pudo guardar ('+(e.code||e.message)+')',false);
+const ref=(c,id)=>F.doc(fs,'users',U.uid,c,String(id));
+function putTx(t){if(U)F.setDoc(ref('tx',t.id),t).catch(fail)}
+function delTx(id){if(U)F.deleteDoc(ref('tx',id)).catch(fail)}
+function putBud(c,v){if(U)(v>0?F.setDoc(ref('bud',c),{amount:v}):F.deleteDoc(ref('bud',c))).catch(fail)}
+function safeRender(){const a=document.activeElement;if(a&&a.dataset&&a.dataset.b){later=true;return}render()}
+function net(m){status(!navigator.onLine||m.fromCache?'Sin conexión: tus cambios quedan en el teléfono y se suben al reconectar.':m.hasPendingWrites?'Guardando…':'Sincronizado en tiempo real.')}
+function showAuth(on,txt){$('auth').hidden=!on;if(txt!==undefined)$('aIntro').textContent=txt;$('aForm').hidden=!F}
+const msg=t=>{$('aMsg').textContent=t};
+async function initFb(){
   try{
-    let tries=0;
-    do{again=false;
-      const r=await ghGet();
-      const remote=r?r.data:{tx:S.tx.slice(),bud:{...S.bud}};
-      const ops=pending.slice();ops.forEach(o=>applyOp(remote,o));
-      if(ops.length||!r){try{await ghPut(remote,r?.sha)}catch(e){if((e.status===409||e.status===422)&&tries++<4){again=true;continue}throw e}}
-      pending=pending.slice(ops.length);const changed=ops.length||!r||r.sha!==lastSha;if(r)lastSha=ops.length?null:r.sha;LS.set('mf-sha',lastSha);if(changed){S.tx=remote.tx;S.bud=remote.bud;saveLocal();const a=document.activeElement;if(!(a&&a.dataset&&a.dataset.b))render()}
-    }while(again||pending.length&&tries<5);
-    status('Sincronizado con GitHub a las '+new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'}));
-  }catch(e){status((e.status===401||e.status===403?'El token no tiene permiso. Revísalo en Conexión con GitHub. ':e.status===404?'No encuentro el repositorio de datos. ':'No se pudo sincronizar. ')+`${pending.length} cambio(s) quedan guardados en el teléfono.`)}
-  syncing=false;quiet=false;
+    const[ap,au,st]=await Promise.all(['firebase-app.js','firebase-auth.js','firebase-firestore.js'].map(f=>import(G+f)));
+    const app=ap.initializeApp(FB);
+    try{fs=st.initializeFirestore(app,{localCache:st.persistentLocalCache({tabManager:st.persistentMultipleTabManager()})})}catch(e){fs=st.getFirestore(app)}
+    auth=au.getAuth(app);F={...au,...st};
+    au.onAuthStateChanged(auth,u=>{
+      unsub.forEach(f=>f());unsub=[];U=u;S.tx=[];S.bud={};
+      if(!u){showAuth(true,'Entra con tu correo para ver tus finanzas en todos tus dispositivos.');render();return}
+      showAuth(false);$('who').textContent=u.email;status('Conectando…');
+      unsub.push(st.onSnapshot(st.collection(fs,'users',u.uid,'tx'),{includeMetadataChanges:true},s=>{S.tx=s.docs.map(d=>({...d.data(),id:d.id}));net(s.metadata);safeRender()},e=>status('No se pudieron leer los datos ('+e.code+'). Revisa las reglas de Firestore.')));
+      unsub.push(st.onSnapshot(st.collection(fs,'users',u.uid,'bud'),s=>{const b={};s.docs.forEach(d=>{b[d.id]=d.data().amount});S.bud=b;safeRender()},()=>{}));
+      $('imp').hidden=LS.get('mf-migrated-'+u.uid,false)||!(LS.get('mf-gh',null)||LS.get('mf-tx',[]).length);
+    });
+  }catch(e){showAuth(true,'No se pudo cargar. Revisa tu conexión a internet y vuelve a abrir la app.')}
 }
-function initStore(){S.tx=LS.get('mf-tx',[]);S.bud=LS.get('mf-bud',{});S.mode='local';render();fillCfg();sync()}
-addEventListener('online',sync);
-setInterval(()=>{if(CFG&&document.visibilityState==='visible'&&!syncing){quiet=true;sync()}},15000);
-addEventListener('focus',sync);
-$('refresh').onclick=()=>sync();
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
-function fillCfg(){$('gOwner').value=CFG?.owner||'';$('gRepo').value=CFG?.repo||'';$('gToken').value='';$('gToken').placeholder=CFG?'Token guardado (escribe uno nuevo para cambiarlo)':'github_pat_…';$('gOff').style.display=CFG?'':'none';$('gState').textContent=CFG?`Conectado a ${CFG.owner}/${CFG.repo}`:'No conectado'}
-$('gForm').addEventListener('submit',async e=>{e.preventDefault();
-  const c={owner:$('gOwner').value.trim(),repo:$('gRepo').value.trim(),token:$('gToken').value.trim()||CFG?.token||''};
-  if(!c.owner||!c.repo||!c.token){$('gMsg').textContent='Completa usuario, repositorio y token.';return}
-  $('gMsg').textContent='Probando conexión…';
-  try{const r=await fetch(api(c),{headers:hdr(c),cache:'no-store'});
-    if(r.status===401){$('gMsg').textContent='Token inválido o vencido.';return}
-    if(r.status===404){$('gMsg').textContent='No encuentro ese repositorio con este token. Revisa el nombre y que el token tenga acceso a él.';return}
-    if(!r.ok){$('gMsg').textContent='GitHub respondió '+r.status;return}
-    const j=await r.json();
-    if(!j.permissions?.push){$('gMsg').textContent='El token puede leer pero no escribir. Dale permiso "Contents: Read and write".';return}
-    CFG=c;LS.set('mf-gh',CFG);$('gMsg').textContent=j.private?'Conectado. Tus datos quedan en un repositorio privado.':'Conectado, pero OJO: el repositorio es público y cualquiera vería tus finanzas. Hazlo privado en GitHub.';fillCfg();sync()
-  }catch(err){$('gMsg').textContent='Sin conexión a GitHub. Intenta de nuevo.'}});
-$('gOff').onclick=()=>{CFG=null;try{localStorage.removeItem('mf-gh')}catch(e){}fillCfg();$('gMsg').textContent='Desconectado. Los datos siguen en el teléfono y en GitHub.';sync()};
+const AE={'auth/invalid-credential':'Correo o contraseña incorrectos.','auth/wrong-password':'Contraseña incorrecta.','auth/user-not-found':'No existe una cuenta con ese correo.','auth/email-already-in-use':'Ese correo ya tiene cuenta: toca Entrar.','auth/weak-password':'La contraseña debe tener al menos 6 caracteres.','auth/invalid-email':'El correo no es válido.','auth/missing-password':'Escribe tu contraseña.','auth/network-request-failed':'Sin conexión a internet.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.','auth/operation-not-allowed':'Falta activar Correo/contraseña en Firebase → Authentication.'};
+async function doAuth(k){
+  if(!F)return;const e=$('aEmail').value.trim(),p=$('aPass').value;
+  if(!e){msg('Escribe tu correo.');return}
+  if(k!=='reset'&&!p){msg('Escribe tu contraseña.');return}
+  msg('Un momento…');
+  try{
+    if(k==='in')await F.signInWithEmailAndPassword(auth,e,p);
+    else if(k==='up')await F.createUserWithEmailAndPassword(auth,e,p);
+    else{await F.sendPasswordResetEmail(auth,e);msg('Te enviamos un correo para crear una contraseña nueva (revisa también spam).');return}
+    $('aPass').value='';msg('');
+  }catch(err){msg(AE[err.code]||('Error: '+err.code))}
+}
+$('aForm').addEventListener('submit',e=>{e.preventDefault();doAuth('in')});
+$('aUp').onclick=()=>doAuth('up');$('aReset').onclick=()=>doAuth('reset');
+$('out').onclick=()=>{if(auth)F.signOut(auth)};
+$('buds').addEventListener('focusout',()=>setTimeout(()=>{if(later){later=false;safeRender()}},0));
+addEventListener('online',()=>status('Reconectando…'));addEventListener('offline',()=>status('Sin conexión: tus cambios quedan en el teléfono y se suben al reconectar.'));
+/* importar datos anteriores (GitHub o este teléfono) */
+function b64d(b){const s=atob(b.replace(/\s/g,''));const by=new Uint8Array(s.length);for(let i=0;i<s.length;i++)by[i]=s.charCodeAt(i);return new TextDecoder().decode(by)}
+async function getOld(){
+  const c=LS.get('mf-gh',null);
+  if(c)try{const r=await fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/finanzas.json`,{headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json'},cache:'no-store'});
+    if(r.ok){const j=await r.json(),d=JSON.parse(b64d(j.content||''));return{tx:d.tx||[],bud:d.bud||{},from:'GitHub'}}}catch(e){}
+  const tx=LS.get('mf-tx',[]),bud=LS.get('mf-bud',{});
+  return tx.length||Object.keys(bud).length?{tx,bud,from:'este teléfono'}:null;
+}
+$('imp').onclick=async()=>{
+  if(!U)return;$('impMsg').textContent='Buscando tus datos anteriores…';
+  const d=await getOld();if(!d){$('impMsg').textContent='No encontré datos anteriores en este dispositivo.';return}
+  const it=[...d.tx.map(t=>[ref('tx',t.id),t]),...Object.entries(d.bud).map(([c,v])=>[ref('bud',c),{amount:v}])];
+  for(let i=0;i<it.length;i+=400){const b=F.writeBatch(fs);it.slice(i,i+400).forEach(([r,v])=>b.set(r,v));b.commit().catch(e=>{$('impMsg').textContent='Error al importar: '+e.code})}
+  LS.set('mf-migrated-'+U.uid,true);$('imp').hidden=true;$('impMsg').textContent=`Listo: ${d.tx.length} movimientos traídos desde ${d.from}.`;
+};
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 
 /* ---------- cálculos ---------- */
@@ -381,7 +410,7 @@ $('demo').onclick=()=>{const m0=today().slice(0,7),dd=+today().slice(8);
 function toast(msg,und){$('tmsg').textContent=msg;$('undo').style.display=und?'':'none';$('toast').style.display='flex';clearTimeout(tt);tt=setTimeout(()=>$('toast').style.display='none',4500)}
 
 setType('gasto');$('fFecha').value=today();
-initStore();
+render();initFb();
 }
 </script>
 
