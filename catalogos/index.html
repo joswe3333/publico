@@ -91,7 +91,7 @@ label{display:block;font-size:14px;font-weight:500;margin:10px 0 4px}
 </style>
 <section class="wrap res">
   <div class="rh"><h2 style="margin:0" id="rT">Productos</h2>
-    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><label class="tg" style="margin:0"><input type="checkbox" id="onlyBest"> Solo el más barato</label><button id="xls">Descargar en Excel</button></div></div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><label class="tg" style="margin:0"><input type="checkbox" id="onlyBest"> Solo el más barato</label><button id="blk" type="button">Proveedores bloqueados</button><button id="xls">Descargar en Excel</button></div></div>
   <div id="res"></div>
 </section>
 
@@ -184,14 +184,16 @@ const dfmt=t=>new Date(t).toLocaleDateString('es-CL',{day:'numeric',month:'short
 const S={items:[],provs:[],ups:[],cat:'',imp:null};
 let F=null,auth=null,fs=null,U=null,app=null,unsub=[],tt;
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',3800)}
+const isBlk=id=>S.provs.some(p=>p.id===id&&p.blocked);
 const provName=id=>(S.provs.find(p=>p.id===id)||{}).name||'(proveedor borrado)';
 
 /* ---------- búsqueda ---------- */
 function render(){
-  const act=S.items.filter(i=>!i.removed);
-  $('sub').textContent=act.length?`${act.length.toLocaleString('es-CL')} productos de ${S.provs.length} proveedor${S.provs.length===1?'':'es'}`:'Busca un producto en todos tus proveedores';
+  const act=S.items.filter(i=>!i.removed&&!isBlk(i.prov)),nb=S.provs.filter(p=>p.blocked).length;
+  $('blk').textContent=nb?`Proveedores bloqueados (${nb})`:'Proveedores bloqueados';$('blk').setAttribute('aria-pressed',nb>0);
+  $('sub').textContent=act.length?`${act.length.toLocaleString('es-CL')} productos de ${S.provs.length-nb} proveedor${S.provs.length-nb===1?'':'es'}${nb?` · ${nb} bloqueado${nb===1?'':'s'}`:''}`:'Busca un producto en todos tus proveedores';
   // proveedores en selects
-  const ps=S.provs.slice().sort((a,b)=>a.name.localeCompare(b.name,'es'));
+  const ps=S.provs.filter(p=>!p.blocked).sort((a,b)=>a.name.localeCompare(b.name,'es'));
   const qp=$('qp'),qv=qp.value;qp.innerHTML='<option value="">Todos</option>'+ps.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');qp.value=ps.some(p=>p.id===qv)?qv:'';
   const up=$('uProv'),uv=up.value;up.innerHTML=ps.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')+'<option value="__new">+ Proveedor nuevo</option>';up.value=uv&&(uv==='__new'||ps.some(p=>p.id===uv))?uv:(ps[0]?.id||'__new');$('uNewW').hidden=up.value!=='__new';
   // categorías
@@ -205,6 +207,7 @@ function render(){
   groups.sort((a,b)=>(b.length>1)-(a.length>1)||norm(a[0].cat).localeCompare(norm(b[0].cat))||norm(a[0].name+a[0].desc).localeCompare(norm(b[0].name+b[0].desc)));
   const total=groups.length;groups=groups.slice(0,150);
   $('rT').textContent=!act.length?'Productos':toks.length||S.cat||qp.value?`${L.length} resultado${L.length===1?'':'s'}`:'Todos los productos';
+  if(!act.length&&nb&&S.items.some(i=>!i.removed)){$('res').innerHTML=`<div class="empty"><p class="mut" style="margin:0 0 12px">Todos tus proveedores están bloqueados, así que no hay productos para mostrar.</p><button class="pri" id="goBlk">Administrar bloqueados</button></div>`;$('goBlk').onclick=openBlk;renderChanges();renderProvs();return}
   if(!act.length){$('res').innerHTML=`<div class="empty"><h3 style="font-size:20px">Aún no hay catálogos</h3><p class="mut">Carga la lista de precios de un proveedor (Excel, CSV o foto) más abajo y aquí podrás buscar y comparar.</p><button class="pri" id="goUp">Cargar el primer catálogo</button></div>`;$('goUp').onclick=()=>$('up').scrollIntoView({behavior:'smooth'});return}
   if(!L.length){$('res').innerHTML=`<div class="empty"><p class="mut" style="margin:0">Ningún producto coincide. Prueba con menos palabras, por ejemplo solo "${esc(toks[0]||'')}".</p></div>`;return}
   const only=$('onlyBest').checked;
@@ -217,7 +220,7 @@ function render(){
   renderChanges();renderProvs();
 }
 function renderChanges(){
-  const ups=S.ups.filter(u=>S.provs.some(p=>p.id===u.prov)).slice(0,12);
+  const ups=S.ups.filter(u=>S.provs.some(p=>p.id===u.prov&&!p.blocked)).slice(0,12);
   $('chg').innerHTML=ups.length?ups.map((u,i)=>{const c=u.changes||[],A=c.filter(x=>x.t==='up'),B=c.filter(x=>x.t==='down'),N=c.filter(x=>x.t==='new'),D=c.filter(x=>x.t==='del');
     const li=(arr,f)=>arr.slice(0,60).map(f).join('');
     return`<details class="ch"${i===0?' open':''}><summary><b>${esc(provName(u.prov))}</b><span class="mut">${dfmt(u.ts)} · ${u.total} productos</span>
@@ -227,8 +230,8 @@ function renderChanges(){
 }
 function renderProvs(){
   $('provs').innerHTML=S.provs.slice().sort((a,b)=>a.name.localeCompare(b.name,'es')).map(p=>{const n=S.items.filter(i=>i.prov===p.id&&!i.removed).length;
-    return`<div class="card"><b>${esc(p.name)}</b><div class="mut">${n} productos${p.last?' · actualizado '+dfmt(p.last):''}</div>${p.contact?`<div class="mut">${esc(p.contact)}</div>`:''}
-    <div class="row"><button data-pf="${esc(p.id)}">Ver sus productos</button><button data-pu="${esc(p.id)}">Actualizar lista</button><button data-pe="${esc(p.id)}">Editar</button></div></div>`}).join('')||'<p class="mut">Todavía no hay proveedores.</p>';
+    return`<div class="card"${p.blocked?' style="opacity:.65"':''}><b>${esc(p.name)}</b>${p.blocked?' <span class="mut">· bloqueado</span>':''}<div class="mut">${n} productos${p.last?' · actualizado '+dfmt(p.last):''}</div>${p.contact?`<div class="mut">${esc(p.contact)}</div>`:''}
+    <div class="row"><button data-pf="${esc(p.id)}"${p.blocked?' disabled':''}>Ver sus productos</button><button data-pu="${esc(p.id)}">Actualizar lista</button><button data-pe="${esc(p.id)}">Editar</button><button data-pb="${esc(p.id)}">${p.blocked?'Desbloquear':'Bloquear'}</button></div></div>`}).join('')||'<p class="mut">Todavía no hay proveedores.</p>';
 }
 $('q').addEventListener('input',render);$('qp').onchange=render;$('onlyBest').onchange=render;
 $('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.cat=b.dataset.cat;render()}});
@@ -240,8 +243,19 @@ function sim(a,b){if(!a.size&&!b.size)return 1;let n=0;a.forEach(x=>{if(b.has(x)
 function cluster(L){const by=new Map();L.forEach(i=>{const k=norm(i.name)+'|'+norm(i.unit);(by.get(k)||by.set(k,[]).get(k)).push(i)});const out=[];
   for(const arr of by.values()){const gs=[];for(const i of arr){const t=i._t||(i._t=toks(i.desc));const g=gs.find(g=>g.prov.has(i.prov)===false&&sim(g.t,t)>=.75);if(g){g.items.push(i);g.prov.add(i.prov)}else gs.push({t,items:[i],prov:new Set([i.prov])})}gs.forEach(g=>out.push(g.items))}
   return out}
+/* ---------- bloqueo de proveedores ---------- */
+function setBlk(id,v){const p=S.provs.find(x=>x.id===id);if(!p)return;const nv=v??!p.blocked;
+  p.blocked=nv;render();if($('dlg').dataset.k==='blk')blkList();
+  F.setDoc(ref('cat_provs',id),{...p,blocked:nv}).catch(e=>{p.blocked=!nv;render();fail(e)});
+  if(v===undefined)toast(nv?`${p.name} bloqueado: sus productos se ocultaron`:`${p.name} desbloqueado`)}
+function blkList(){const ps=S.provs.slice().sort((a,b)=>a.name.localeCompare(b.name,'es'));
+  $('dB').innerHTML=`<h2>Proveedores bloqueados</h2><p class="mut" style="margin:0 0 8px">Los proveedores bloqueados no aparecen al buscar ni en los cambios de precio. Sus datos no se borran.</p>`+
+  (ps.length?`<ul class="hist">${ps.map(p=>`<li><label class="tg" style="margin:0;flex:1"><input type="checkbox" data-bk="${esc(p.id)}"${p.blocked?' checked':''}> <span>${esc(p.name)} <span class="mut">· ${S.items.filter(i=>i.prov===p.id&&!i.removed).length} productos</span></span></label></li>`).join('')}</ul>`:'<p class="mut">Todavía no hay proveedores.</p>')}
+function openBlk(){dlg('',[['Listo','pri']]);$('dlg').dataset.k='blk';blkList()}
+$('blk').onclick=openBlk;
+$('dB').addEventListener('change',e=>{const c=e.target.closest('[data-bk]');if(c)setBlk(c.dataset.bk,c.checked)});
 /* ---------- diálogos ---------- */
-function dlg(html,btns){$('dB').innerHTML=html;$('dF').innerHTML='';btns.forEach(([t,cls,fn])=>{const b=document.createElement('button');b.textContent=t;if(cls)b.className=cls;b.onclick=()=>{if(fn&&fn()===false)return;$('dlg').hidden=true};$('dF').appendChild(b)});$('dlg').hidden=false}
+function dlg(html,btns){$('dlg').dataset.k='';$('dB').innerHTML=html;$('dF').innerHTML='';btns.forEach(([t,cls,fn])=>{const b=document.createElement('button');b.textContent=t;if(cls)b.className=cls;b.onclick=()=>{if(fn&&fn()===false)return;$('dlg').hidden=true};$('dF').appendChild(b)});$('dlg').hidden=false}
 $('dlg').addEventListener('click',e=>{if(e.target.id==='dlg')$('dlg').hidden=true});
 addEventListener('keydown',e=>{if(e.key==='Escape')$('dlg').hidden=true});
 document.body.addEventListener('click',e=>{
@@ -252,6 +266,7 @@ document.body.addEventListener('click',e=>{
       ${others.length?`<h3 style="font-size:16px;margin-top:16px">Mismo producto en otros proveedores</h3><ul class="hist">${others.map(o=>`<li><span>${esc(provName(o.prov))} <span class="mut">${esc(o.desc)} · ${esc(o.unit)}</span></span><b>${$f(o.price)}</b></li>`).join('')}</ul>`:''}`,[['Cerrar']]);return}
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.pf){$('qp').value=b.dataset.pf;$('q').value='';S.cat='';render();scrollTo({top:0,behavior:'smooth'})}
+  if(b.dataset.pb){setBlk(b.dataset.pb)}
   if(b.dataset.pu){$('uProv').value=b.dataset.pu;$('uNewW').hidden=true;$('up').scrollIntoView({behavior:'smooth'})}
   if(b.dataset.pe){const p=S.provs.find(x=>x.id===b.dataset.pe);if(!p)return;let arm=false;
     dlg(`<h2>Editar proveedor</h2><label for="eN">Nombre</label><input id="eN" value="${esc(p.name)}" maxlength="50"><label for="eC">Contacto (teléfono, vendedor, correo)</label><input id="eC" value="${esc(p.contact||'')}" maxlength="120"><p class="mut" id="eM"></p>`,
@@ -375,7 +390,7 @@ async function readImage(f){
 
 /* ---------- Excel ---------- */
 $('xls').onclick=()=>{if(!window.XLSX)return toast('No se pudo cargar Excel. Revisa internet.');
-  const act=S.items.filter(i=>!i.removed&&(!$('qp').value||i.prov===$('qp').value)&&(!S.cat||i.cat===S.cat)),toks=norm($('q').value).split(' ').filter(Boolean),L=act.filter(i=>toks.every(t=>i._s.includes(t)));
+  const act=S.items.filter(i=>!i.removed&&!isBlk(i.prov)&&(!$('qp').value||i.prov===$('qp').value)&&(!S.cat||i.cat===S.cat)),toks=norm($('q').value).split(' ').filter(Boolean),L=act.filter(i=>toks.every(t=>i._s.includes(t)));
   const mins={};L.forEach(i=>{const k=norm(i.name+'|'+i.desc+'|'+i.unit);mins[k]=Math.min(mins[k]??Infinity,i.price)});
   const rows=L.sort((a,b)=>norm(a.cat+a.name+a.desc).localeCompare(norm(b.cat+b.name+b.desc))||a.price-b.price).map(i=>({Categoría:i.cat,Producto:i.name,Descripción:i.desc,Unidad:i.unit,Proveedor:provName(i.prov),Precio:i.price,'Precio anterior':i.prevPrice||'','Más barato':i.price===mins[norm(i.name+'|'+i.desc+'|'+i.unit)]?'Sí':''}));
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Comparación');XLSX.writeFile(wb,'catalogos_'+new Date().toISOString().slice(0,10)+'.xlsx')};
