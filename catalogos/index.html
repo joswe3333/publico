@@ -347,7 +347,8 @@ async function readImage(f){
     catch(e){last=e;if(!/not.?found|404|unsupported/i.test(String(e&&(e.message||e.code))))break}}
   const t=String(last&&((last.code||'')+' '+(last.message||'')));
   if(last&&last.code==='timeout')throw{ai:'La lectura tardó demasiado (más de 90 segundos). Revisa que AI Logic esté activado en Firebase y tu conexión, y vuelve a intentar.'};
-  throw{ai:/api-not-enabled|AI Logic|PERMISSION_DENIED|has not been used|disabled|firebasevertexai/i.test(t)?'Falta activar la lectura de fotos: en Firebase entra a "AI Logic", toca "Comenzar" y elige "Gemini Developer API".':/quota|429|RESOURCE_EXHAUSTED/i.test(t)?'Se alcanzó el límite gratuito de lecturas por ahora. Intenta en unos minutos.':'No se pudo leer la foto. Prueba con una imagen más nítida o usa el Excel.'}}
+  const det=' (detalle: '+t.replace(/\s+/g,' ').trim().slice(0,220)+')';
+  throw{ai:(/API_KEY_SERVICE_BLOCKED|API_KEY|referer|requests from this/i.test(t)?'La clave de Firebase no tiene permiso para usar la IA.':/api-not-enabled|has not been used|is disabled|SERVICE_DISABLED|firebasevertexai/i.test(t)?'La IA todavía no está activa en Firebase. Si la acabas de activar, espera unos minutos.':/quota|429|RESOURCE_EXHAUSTED/i.test(t)?'Se alcanzó el límite gratuito de lecturas por ahora. Intenta en unos minutos.':'No se pudo leer la foto.')+det}}
 
 /* ---------- Excel ---------- */
 $('xls').onclick=()=>{if(!window.XLSX)return toast('No se pudo cargar Excel. Revisa internet.');
