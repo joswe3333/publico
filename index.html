@@ -99,7 +99,7 @@ form .pri{width:100%;margin-top:16px;font-size:17px}
         <div><label for="fFecha">Fecha</label><input id="fFecha" type="date" required></div>
       </div>
       <button class="pri" type="submit">Agregar</button>
-      <p class="muted" id="store" style="margin:12px 0 0"></p>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:12px"><p class="muted" id="store" style="margin:0;flex:1"></p><button type="button" id="refresh" aria-label="Actualizar ahora">↻ Actualizar</button></div>
     </form>
   </div>
   <div>
@@ -213,7 +213,7 @@ let lastDel=null,tt;
 
 /* ---------- almacenamiento: teléfono + GitHub ---------- */
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let CFG=LS.get('mf-gh',null),pending=LS.get('mf-pend',[]),syncing=false,again=false;
+let CFG=LS.get('mf-gh',null),pending=LS.get('mf-pend',[]),syncing=false,again=false,lastSha=LS.get('mf-sha',null),quiet=false;
 const FILE='finanzas.json';
 function saveLocal(){LS.set('mf-tx',S.tx);LS.set('mf-bud',S.bud);LS.set('mf-pend',pending)}
 function applyOp(st,o){if(o.k==='put')st.tx=st.tx.filter(x=>x.id!==o.t.id).concat(o.t);else if(o.k==='del')st.tx=st.tx.filter(x=>x.id!==o.id);else if(o.k==='bud'){if(o.v>0)st.bud[o.c]=o.v;else delete st.bud[o.c]}}
@@ -232,7 +232,7 @@ async function sync(){
   if(!CFG){status('Guardando solo en este teléfono. Conecta GitHub abajo para respaldar y sincronizar.');return}
   if(!navigator.onLine){status(`Sin internet: ${pending.length} cambio(s) se subirán al volver la conexión.`);return}
   if(syncing){again=true;return}
-  syncing=true;status('Sincronizando con GitHub…');
+  syncing=true;if(!quiet)status('Sincronizando con GitHub…');
   try{
     let tries=0;
     do{again=false;
@@ -240,14 +240,17 @@ async function sync(){
       const remote=r?r.data:{tx:S.tx.slice(),bud:{...S.bud}};
       const ops=pending.slice();ops.forEach(o=>applyOp(remote,o));
       if(ops.length||!r){try{await ghPut(remote,r?.sha)}catch(e){if((e.status===409||e.status===422)&&tries++<4){again=true;continue}throw e}}
-      pending=pending.slice(ops.length);S.tx=remote.tx;S.bud=remote.bud;saveLocal();render();
+      pending=pending.slice(ops.length);const changed=ops.length||!r||r.sha!==lastSha;if(r)lastSha=ops.length?null:r.sha;LS.set('mf-sha',lastSha);if(changed){S.tx=remote.tx;S.bud=remote.bud;saveLocal();const a=document.activeElement;if(!(a&&a.dataset&&a.dataset.b))render()}
     }while(again||pending.length&&tries<5);
     status('Sincronizado con GitHub a las '+new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'}));
   }catch(e){status((e.status===401||e.status===403?'El token no tiene permiso. Revísalo en Conexión con GitHub. ':e.status===404?'No encuentro el repositorio de datos. ':'No se pudo sincronizar. ')+`${pending.length} cambio(s) quedan guardados en el teléfono.`)}
-  syncing=false;
+  syncing=false;quiet=false;
 }
 function initStore(){S.tx=LS.get('mf-tx',[]);S.bud=LS.get('mf-bud',{});S.mode='local';render();fillCfg();sync()}
 addEventListener('online',sync);
+setInterval(()=>{if(CFG&&document.visibilityState==='visible'&&!syncing){quiet=true;sync()}},15000);
+addEventListener('focus',sync);
+$('refresh').onclick=()=>sync();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
 function fillCfg(){$('gOwner').value=CFG?.owner||'';$('gRepo').value=CFG?.repo||'';$('gToken').value='';$('gToken').placeholder=CFG?'Token guardado (escribe uno nuevo para cambiarlo)':'github_pat_…';$('gOff').style.display=CFG?'':'none';$('gState').textContent=CFG?`Conectado a ${CFG.owner}/${CFG.repo}`:'No conectado'}
 $('gForm').addEventListener('submit',async e=>{e.preventDefault();
