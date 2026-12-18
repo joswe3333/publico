@@ -127,7 +127,7 @@ label{display:block;font-size:14px;font-weight:500;margin:10px 0 4px}
       <div><label for="uProv">Proveedor</label><select id="uProv"></select></div>
       <div id="uNewW"><label for="uNew">Nombre del proveedor nuevo</label><input id="uNew" maxlength="50" placeholder="Ej.: Pesquera Austral"></div>
     </div>
-    <div class="drop" id="drop"><label for="uFile">Elegir archivo o foto</label><input id="uFile" type="file" accept=".xlsx,.xls,.csv,image/*"><p class="mut" style="margin:8px 0 0">Excel (.xlsx, .xls), CSV o imagen (JPG, PNG, captura de WhatsApp)</p></div>
+    <div class="drop" id="drop"><label for="uFile">Elegir archivo o foto</label><input id="uFile" type="file" accept=".xlsx,.xls,.csv,.pdf,application/pdf,image/*"><p class="mut" style="margin:8px 0 0">Excel (.xlsx, .xls), CSV, PDF o imagen (JPG, PNG, captura de WhatsApp)</p></div>
     <p class="mut" id="uMsg" role="status" style="margin:10px 0 0"></p>
     <div id="prev" class="prev" hidden>
       <h3 style="font-size:17px;margin-top:14px">Revisa las columnas</h3>
@@ -283,10 +283,52 @@ function parsePrice(v){if(typeof v==='number')return v;let s=String(v??'').repla
   if(s.includes(',')&&s.includes('.'))s=s.lastIndexOf(',')>s.lastIndexOf('.')?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'');
   else if(s.includes(','))s=/,\d{3}$/.test(s)?s.replace(/,/g,''):s.replace(',','.');
   else if(/\.\d{3}($|\.)/.test(s))s=s.replace(/\./g,'');return parseFloat(s)}
+/* ---------- PDF ---------- */
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+function loadPdfjs(){return window.pdfjsLib?Promise.resolve(window.pdfjsLib):new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=PDFJS+'pdf.min.js';
+  sc.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';ok(pdfjsLib)};sc.onerror=()=>no(new Error('pdfjs'));document.head.appendChild(sc)})}
+async function pdfLines(pg){const tc=await pg.getTextContent(),its=tc.items.filter(t=>t.str&&t.str.trim()).map(t=>({s:t.str,x:t.transform[4],y:t.transform[5],w:t.width||0,h:Math.abs(t.transform[3])||t.height||10}));
+  its.sort((a,b)=>b.y-a.y||a.x-b.x);const lines=[];
+  for(const t of its){const L=lines.find(l=>Math.abs(l.y-t.y)<=Math.max(2,Math.min(l.h,t.h)*.45));if(L){L.its.push(t);L.h=Math.max(L.h,t.h)}else lines.push({y:t.y,h:t.h,its:[t]})}
+  return lines.sort((a,b)=>b.y-a.y).map(l=>{l.its.sort((a,b)=>a.x-b.x);const cells=[];
+    for(const t of l.its){const c=cells[cells.length-1];if(c&&t.x-c.r<=Math.max(3,l.h*.6)){c.s+=(t.x-c.r>l.h*.12?' ':'')+t.s;c.r=Math.max(c.r,t.x+t.w)}else cells.push({s:t.s,l:t.x,r:t.x+t.w})}
+    cells.forEach(c=>{c.s=c.s.replace(/\s+/g,' ').trim();c.c=(c.l+c.r)/2});return cells.filter(c=>c.s)}).filter(c=>c.length)}
+function hdrScore(cells){return Object.keys(guessMap(cells.map(c=>c.s))).length}
+async function pdfTable(pdf){let anchors=null,hdr=null,rows=[],sect=false,cat='';const lim=Math.min(pdf.numPages,40);
+  for(let n=1;n<=lim;n++){const lines=await pdfLines(await pdf.getPage(n));
+    let hi=-1,bs=1;lines.forEach((c,i)=>{if(c.length>=2){const sc=hdrScore(c);if(sc>bs){bs=sc;hi=i}}});
+    if(hi>=0&&bs>=2){const hc=lines[hi];if(!hdr)hdr=hc.map(c=>c.s);anchors=hc;lines.splice(hi,1)}
+    for(const c of lines){
+      if(!anchors){if(c.length>=2)rows.push(c.map(x=>x.s));continue}
+      if(hdrScore(c)>=Math.max(2,bs-1)&&c.length>=2)continue;
+      if(c.length===1&&!/\d/.test(c[0].s)&&anchors.length>2){cat=c[0].s;sect=true;continue}
+      const r=anchors.map(()=>'');
+      for(const x of c){let bi=0,bd=1e9;anchors.forEach((a,k)=>{const d=Math.min(Math.abs(x.l-a.l),Math.abs(x.r-a.r),Math.abs(x.c-a.c));if(d<bd){bd=d;bi=k}});r[bi]=r[bi]?r[bi]+' '+x.s:x.s}
+      r.push(cat);rows.push(r)}}
+  if(!hdr){if(rows.length<2)return null;const w=Math.max(...rows.map(r=>r.length));return{hdr:Array.from({length:w},(_,i)=>'Columna '+(i+1)),rows:rows.map(r=>r.concat(Array(w-r.length).fill('')))}}
+  const k=hdr.findIndex(h=>RX.cat.test(norm(h))),W=hdr.length;
+  if(!sect)rows.forEach(r=>r.length>W&&r.pop());
+  else if(k>=0)rows.forEach(r=>{if(!r[k])r[k]=r[W];r.pop()});
+  return{hdr:sect&&k<0?[...hdr,'Categoría']:hdr.slice(),rows}}
+async function readPdf(f){
+  const lib=await loadPdfjs().catch(()=>null);if(!lib)throw{ai:'No se pudo cargar el lector de PDF. Revisa internet e intenta de nuevo.'};
+  let pdf;try{pdf=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise}catch(e){throw{ai:e&&e.name==='PasswordException'?'El PDF tiene contraseña. Quítala y vuelve a subirlo.':'No se pudo abrir el PDF. Puede estar dañado.'}}
+  const T=await pdfTable(pdf).catch(()=>null);
+  if(T){const g=guessMap(T.hdr);if(g.price!=null&&g.name!=null&&T.rows.length>=2){const m={...g};S.imp={file:f.name,hdr:T.hdr,rows:T.rows,map:m,pdf:true};return true}}
+  // PDF escaneado o sin tabla: se lee cada página como foto con IA
+  const np=Math.min(pdf.numPages,8),all=[];
+  for(let n=1;n<=np;n++){$('uMsg').textContent=`El PDF no tiene texto legible; leyendo la página ${n} de ${np} con IA…`;
+    const pg=await pdf.getPage(n),vp0=pg.getViewport({scale:1}),vp=pg.getViewport({scale:Math.min(2.5,1700/vp0.width)}),c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+    await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));all.push(...await readImage(blob))}
+  if(!all.length)return false;
+  S.imp={file:f.name,hdr:['Categoría','Producto','Descripción','Unidad','Precio'],rows:all.map(r=>[r.categoria||'',r.producto||'',r.descripcion||'',r.unidad||'',r.precio??'']),map:{cat:0,name:1,desc:2,unit:3,price:4},img:true};return true}
 async function readFile(f){
   $('uMsg').textContent='Leyendo '+f.name+'…';$('prev').hidden=true;
   try{
-    if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic)$/i.test(f.name)){
+    if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){
+      if(!await readPdf(f)){$('uMsg').textContent='No encontré productos con precio en el PDF.';return}
+    }else if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic)$/i.test(f.name)){
       $('uMsg').textContent='Leyendo la foto con IA… suele tardar entre 10 y 40 segundos.';
       const rows=await readImage(f);if(!rows.length){$('uMsg').textContent='No encontré productos con precio en la foto. Prueba con una foto más nítida y derecha.';return}
       S.imp={file:f.name,hdr:['Categoría','Producto','Descripción','Unidad','Precio'],rows:rows.map(r=>[r.categoria||'',r.producto||'',r.descripcion||'',r.unidad||'',r.precio??'']),map:{cat:0,name:1,desc:2,unit:3,price:4},img:true};
@@ -303,7 +345,7 @@ async function readFile(f){
       S.imp={file:f.name,hdr,rows:bestS.slice(h+1),map:guessMap(hdr)};
     }
     $('uMsg').textContent='';showPreview();
-  }catch(e){$('uMsg').textContent=e&&e.ai?e.ai:'No se pudo leer el archivo. Si es un .numbers o PDF, guárdalo como Excel o CSV.'}
+  }catch(e){$('uMsg').textContent=e&&e.ai?e.ai:'No se pudo leer el archivo. Si es un .numbers, guárdalo como Excel o CSV.'}
 }
 function buildRows(){const{rows,map}=S.imp,g=(r,f)=>map[f]==null?'':String(r[map[f]]??'').trim();const out=[],seen={};let skip=0,lastCat='';
   for(const r of rows){const name=g(r,'name'),price=parsePrice(map.price==null?'':r[map.price]);let cat=g(r,'cat');if(cat)lastCat=cat;else cat=lastCat;
