@@ -270,7 +270,7 @@ async function getPin(){try{if(db){const d=await db.collection('config').doc('pi
 async function setPin(h){if(db)await db.collection('config').doc('pin').set({h});else localStorage.setItem('pinh',h)}
 function renderGate(){
   const g=$('gate');
-  if(gs.step==='role'){g.innerHTML=`<div class="card"><b>\u00bfC\u00f3mo vas a ingresar?</b><p class="mut">${dbReady?'Elige tu tipo de usuario.':'Conectando\u2026'}</p><div class="row"><button class="pri" id="g-adv" ${dbReady?'':'disabled'}>Usuario avanzado</button><button id="g-sol">Solicitante de pedidos</button></div></div>`}
+  if(gs.step==='role'){g.innerHTML=`<div class="card"><b>\u00bfC\u00f3mo vas a ingresar?</b><p class="mut">${dbReady?'Elige tu tipo de usuario.':'Conectando\u2026'}</p><div class="row"><button class="pri" id="g-adv" ${dbReady?'':'disabled'}>Usuario avanzado</button><button id="g-sol">Solicitante de pedidos</button></div>${gs.msg?`<p class="mut" style="color:var(--red)">${esc(gs.msg)}</p>`:''}</div>`}
   else if(gs.step==='loc'){g.innerHTML='<div class="card"><b>\u00bfDesde qu\u00e9 local haces el pedido?</b><div class="row" style="margin:10px 0">'+LOC.map(l=>`<button data-gl="${esc(l)}">${esc(l)}</button>`).join('')+'</div><button id="g-back">Volver</button></div>'}
   else{g.innerHTML=`<div class="card"><b>${gs.create?'Crea el PIN del usuario avanzado':'Ingresa tu PIN'}</b><p class="mut">${gs.create?'Elige de 4 a 6 d\u00edgitos. Lo usar\u00e1s cada vez que entres como avanzado.':'PIN de 4 a 6 d\u00edgitos.'}</p><div class="row"><input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="PIN"><button class="pri" id="g-ok">${gs.create?'Crear PIN y entrar':'Entrar'}</button></div>${gs.msg?`<p class="mut">${esc(gs.msg)}</p>`:''}<button id="g-back" style="margin-top:10px">Volver</button></div>`}
 }
@@ -304,7 +304,7 @@ async function loadDay(d){if(!db||!d)return;try{const s=await db.collection('ord
 function save(name,wb){try{XLSX.writeFile(wb,name)}catch(e){msg('No se pudo descargar el archivo')}}
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;
-  if(t.id==='g-adv'){const h=await getPin();gs={step:'pin',create:!h,msg:''};render();return}
+  if(t.id==='g-adv'){let h='';try{h=db?await (async()=>{const d=await db.collection('config').doc('pin').get();return d.exists?d.data().h:''})():(localStorage.getItem('pinh')||'')}catch(er){gs={step:'role',msg:/permission/i.test(er.code||'')?'Firebase no deja leer los datos: falta publicar la regla de "empresas" en Firestore → Reglas.':'No hay conexión con Firebase ('+(er.code||'error')+'). Revisa internet e intenta de nuevo.'};render();return}gs={step:'pin',create:!h,msg:''};render();return}
   if(t.id==='g-sol'){gs={step:'loc',msg:''};render();return}
   if(t.id==='g-back'){gs={step:'role',msg:''};render();return}
   if(t.dataset.gl){role='sol';myloc=t.dataset.gl;pl=myloc;fl=myloc;sv();render();return}
@@ -508,7 +508,7 @@ $('lReset').onclick=()=>doLogin(true);
     au.onAuthStateChanged(fbAuth,u=>{
       unsubs.forEach(f=>f());unsubs=[];
       if(!u){db=null;dbReady=false;S.products=[];S.moves=[];S.orders=[];S.syn=[];S.arch=[];showLogin(true,'Entra con la cuenta de la empresa.');render();return}
-      showLogin(false);db=mkDb(st,fs);window.__who=u.email;
+      showLogin(false);db=mkDb(st,fs);window.__who=u.email;dbReady=true;render();
       const cut=new Date(Date.now()-30*DAY).toLocaleDateString('en-CA');
       ['products','moves','orders','syn'].forEach(col=>{const ref=col==='orders'?db.collection(col).where('date','>=',cut):db.collection(col);unsubs.push(ref.onSnapshot(s=>{const a=s.docs.map(d=>({...d.data(),id:d.id}));if(col==='orders'){const ids=new Set(a.map(x=>x.id));S.live=a;S.orders=[...a,...S.arch.filter(x=>!ids.has(x.id))]}else S[col]=a;if(col==='products')netOk=!(s.metadata&&s.metadata.fromCache);dbReady=true;render()},e=>{msg('No se pudieron leer los datos ('+e.code+'). Revisa las reglas de Firestore.')}))});
       setTimeout(()=>{if(!dbReady){dbReady=true;render()}},4000);
