@@ -529,6 +529,7 @@ async function readInvoice(prompt,o){
   }
   throw last}
 function aiErr(e){const t=String(e&&(e.code||'')+' '+(e.message||''));
+  if(/App Check/i.test(t))return'Firebase está exigiendo App Check para la IA. En Firebase → App Check → APIs → Firebase AI Logic, toca "Dejar de aplicar".';
   if(/api-not-enabled|firebasevertexai|AI Logic|PERMISSION_DENIED|has not been used|disabled/i.test(t))return'Falta activar la lectura con IA: en Firebase entra a "AI Logic", toca "Comenzar" y elige "Gemini Developer API".';
   if(/quota|429|RESOURCE_EXHAUSTED/i.test(t))return'Se alcanzó el límite gratuito de lecturas por ahora. Intenta en unos minutos.';
   if(/network|fetch/i.test(t))return'Sin conexión a internet.';

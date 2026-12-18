@@ -361,7 +361,7 @@ async function readImage(f){
   catch(last){const t=String(last&&((last.code||'')+' '+(last.message||'')));
     if(last&&last.code==='timeout')throw{ai:'La lectura tardó demasiado. Prueba con una foto más nítida, recortada solo a la tabla, o usa el Excel.'};
     const det=' (detalle: '+t.replace(/\s+/g,' ').trim().slice(0,220)+')';
-    throw{ai:(/API_KEY_SERVICE_BLOCKED|API_KEY|referer|requests from this/i.test(t)?'La clave de Firebase no tiene permiso para usar la IA.':/api-not-enabled|has not been used|is disabled|SERVICE_DISABLED|firebasevertexai/i.test(t)?'La IA todavía no está activa en Firebase. Si la acabas de activar, espera unos minutos.':/quota|429|RESOURCE_EXHAUSTED/i.test(t)?'Se alcanzó el límite gratuito de lecturas por ahora. Intenta en unos minutos.':'No se pudo leer la foto.')+det}}
+    throw{ai:(/App Check/i.test(t)?'Firebase está exigiendo App Check para la IA. En Firebase → App Check → APIs → Firebase AI Logic, toca "Dejar de aplicar".':/API_KEY_SERVICE_BLOCKED|API_KEY|referer|requests from this/i.test(t)?'La clave de Firebase no tiene permiso para usar la IA.':/api-not-enabled|has not been used|is disabled|SERVICE_DISABLED|firebasevertexai/i.test(t)?'La IA todavía no está activa en Firebase. Si la acabas de activar, espera unos minutos.':/quota|429|RESOURCE_EXHAUSTED/i.test(t)?'Se alcanzó el límite gratuito de lecturas por ahora. Intenta en unos minutos.':'No se pudo leer la foto.')+det}}
   const out=[],seen=new Set();
   for(const arr of res)for(const r of arr){const o=Array.isArray(r)?{categoria:r[0],producto:r[1],descripcion:r[2],unidad:r[3],precio:r[4]}:r;if(!o||!o.producto)continue;
     const k=norm([o.producto,o.descripcion,o.unidad,o.precio].join('|'));if(seen.has(k))continue;seen.add(k);out.push(o)}
