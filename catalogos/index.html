@@ -272,7 +272,7 @@ async function readFile(f){
   $('uMsg').textContent='Leyendo '+f.name+'…';$('prev').hidden=true;
   try{
     if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic)$/i.test(f.name)){
-      $('uMsg').textContent='Leyendo la foto con IA… puede tardar unos segundos.';
+      $('uMsg').textContent='Leyendo la foto con IA… suele tardar entre 10 y 40 segundos.';
       const rows=await readImage(f);if(!rows.length){$('uMsg').textContent='No encontré productos con precio en la foto. Prueba con una foto más nítida y derecha.';return}
       S.imp={file:f.name,hdr:['Categoría','Producto','Descripción','Unidad','Precio'],rows:rows.map(r=>[r.categoria||'',r.producto||'',r.descripcion||'',r.unidad||'',r.precio??'']),map:{cat:0,name:1,desc:2,unit:3,price:4},img:true};
     }else{
@@ -343,9 +343,10 @@ async function readImage(f){
   const inst=ai.getAI(app,{backend:new ai.GoogleAIBackend()});let last;
   for(const m of['gemini-flash-latest','gemini-2.5-flash']){
     try{const model=ai.getGenerativeModel(inst,{model:m,generationConfig:{responseMimeType:'application/json'}});
-      const r=await model.generateContent([prompt,{inlineData:{data:b64,mimeType:'image/jpeg'}}]);const j=JSON.parse(r.response.text());return(Array.isArray(j)?j:[]).filter(x=>x&&x.producto)}
+      const r=await Promise.race([model.generateContent([prompt,{inlineData:{data:b64,mimeType:'image/jpeg'}}]),new Promise((_,j)=>setTimeout(()=>j({code:'timeout'}),90000))]);const j=JSON.parse(r.response.text());return(Array.isArray(j)?j:[]).filter(x=>x&&x.producto)}
     catch(e){last=e;if(!/not.?found|404|unsupported/i.test(String(e&&(e.message||e.code))))break}}
   const t=String(last&&((last.code||'')+' '+(last.message||'')));
+  if(last&&last.code==='timeout')throw{ai:'La lectura tardó demasiado (más de 90 segundos). Revisa que AI Logic esté activado en Firebase y tu conexión, y vuelve a intentar.'};
   throw{ai:/api-not-enabled|AI Logic|PERMISSION_DENIED|has not been used|disabled|firebasevertexai/i.test(t)?'Falta activar la lectura de fotos: en Firebase entra a "AI Logic", toca "Comenzar" y elige "Gemini Developer API".':/quota|429|RESOURCE_EXHAUSTED/i.test(t)?'Se alcanzó el límite gratuito de lecturas por ahora. Intenta en unos minutos.':'No se pudo leer la foto. Prueba con una imagen más nítida o usa el Excel.'}}
 
 /* ---------- Excel ---------- */
