@@ -338,16 +338,21 @@ const TO=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j({code:'time
 const PROMPT='Esta imagen es una parte de una lista de precios de un proveedor de alimentos de Chile (puede no tener la fila de títulos). Extrae TODAS las filas de productos que se vean completas. Columnas típicas: categoría, producto, descripción (variedad, calibre, origen, formato), unidad y precio. Responde SOLO un arreglo JSON de arreglos, una fila por producto, así: [["categoria","producto","descripcion","unidad",precio]]. El precio es un número entero en pesos sin puntos ni símbolo ("$4.690" es 4690). Si una celda está vacía o no se lee, usa "". No inventes filas.';
 let AIM=null;
 async function aiModels(){if(AIM)return AIM;let ai;try{ai=await import(G+'firebase-ai.js')}catch(e){throw{ai:'Sin conexión para leer fotos. Intenta de nuevo con internet.'}}
-  const inst=ai.getAI(app,{backend:new ai.GoogleAIBackend()}),mk=(m,t)=>ai.getGenerativeModel(inst,{model:m,generationConfig:{responseMimeType:'application/json',temperature:0,...(t?{thinkingConfig:t}:{})}});
-  AIM=[()=>mk('gemini-2.5-flash',{thinkingBudget:0}),()=>mk('gemini-flash-latest',{thinkingLevel:'low'}),()=>mk('gemini-flash-latest',null)];return AIM}
-let okModel=0;
+  const inst=ai.getAI(app,{backend:new ai.GoogleAIBackend()}),mk=(m,t)=>({name:m,get:()=>ai.getGenerativeModel(inst,{model:m,generationConfig:{responseMimeType:'application/json',temperature:0,...(t?{thinkingConfig:t}:{})}})});
+  AIM=[mk('gemini-2.5-flash',{thinkingBudget:0}),mk('gemini-flash-lite-latest',null),mk('gemini-2.5-flash-lite',null),mk('gemini-flash-latest',null)];return AIM}
+let okModel=0;const aiLog=[];const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const ecode=e=>{const t=String(e&&((e.code||'')+' '+(e.message||'')));const m=t.match(/\[(\d{3})\s*\]/);return m?m[1]:/timeout/.test(t)?'tiempo':/SyntaxError|JSON/i.test(t)||e instanceof SyntaxError?'json':'?'};
 async function readPart(b64,onTick){const M=await aiModels();let last;
   for(let k=okModel;k<M.length;k++){
-    try{const model=M[k](),res=await TO(model.generateContentStream([PROMPT,{inlineData:{data:b64,mimeType:'image/jpeg'}}]),120000);
-      let txt='';const it=res.stream[Symbol.asyncIterator]();
-      for(;;){const n=await TO(it.next(),120000);if(n.done)break;try{txt+=n.value.text()}catch(e){}onTick(txt)}
-      txt=txt.replace(/^\s*```(json)?/i,'').replace(/```\s*$/,'');const j=JSON.parse(txt);okModel=k;return Array.isArray(j)?j:[]}
-    catch(e){last=e;const t=String(e&&((e.code||'')+' '+(e.message||'')));if(e&&e.code==='timeout')break;if(!/not.?found|404|unsupported|INVALID_ARGUMENT|400|thinking|Unknown name|SyntaxError|JSON/i.test(t)&&!(e instanceof SyntaxError))break}}
+    for(let tries=0;tries<2;tries++){
+      try{const res=await TO(M[k].get().generateContentStream([PROMPT,{inlineData:{data:b64,mimeType:'image/jpeg'}}]),120000);
+        let txt='';const it=res.stream[Symbol.asyncIterator]();
+        for(;;){const n=await TO(it.next(),120000);if(n.done)break;try{txt+=n.value.text()}catch(e){}onTick(txt)}
+        txt=txt.replace(/^\s*```(json)?/i,'').replace(/```\s*$/,'');const j=JSON.parse(txt);okModel=k;return Array.isArray(j)?j:[]}
+      catch(e){last=e;const c=ecode(e);aiLog.push(M[k].name+': '+c);
+        if(c==='401'||c==='403'||c==='tiempo')throw e;
+        if(c==='429'&&tries===0){const t=String(e.message||''),w=+(t.match(/retry in ([\d.]+)s/i)||[])[1]||20;if(w<=40){$('uMsg').textContent=`Límite momentáneo de la IA: reintentando en ${Math.ceil(w)} segundos…`;await sleep(w*1000+500);continue}}
+        break}}}
   throw last}
 async function readImage(f){
   if(!app)throw{ai:'Primero entra con tu cuenta.'};
@@ -357,11 +362,12 @@ async function readImage(f){
     c.getContext('2d').drawImage(img,0,y0/sc,img.width,(y1-y0)/sc,0,0,W,y1-y0);parts.push(c.toDataURL('image/jpeg',.9).split(',')[1])}
   const got=parts.map(()=>0),tick=()=>{$('uMsg').textContent=`Leyendo la foto con IA${n>1?' en '+n+' partes':''}… ${got.reduce((a,b)=>a+b,0)} productos leídos hasta ahora.`};tick();
   let res;
-  try{res=await Promise.all(parts.map((b,k)=>readPart(b,t=>{got[k]=(t.match(/\]\s*,/g)||[]).length;tick()})))}
+  aiLog.length=0;
+  try{const cb=k=>t=>{got[k]=(t.match(/\]\s*,/g)||[]).length;tick()};const r0=await readPart(parts[0],cb(0));res=[r0,...await Promise.all(parts.slice(1).map((b,k)=>readPart(b,cb(k+1))))]}
   catch(last){const t=String(last&&((last.code||'')+' '+(last.message||'')));
     if(last&&last.code==='timeout')throw{ai:'La lectura tardó demasiado. Prueba con una foto más nítida, recortada solo a la tabla, o usa el Excel.'};
-    const det=' (detalle: '+t.replace(/\s+/g,' ').trim().slice(0,220)+')';
-    throw{ai:(/App Check/i.test(t)?'Firebase está exigiendo App Check para la IA. En Firebase → App Check → APIs → Firebase AI Logic, toca "Dejar de aplicar".':/API_KEY_SERVICE_BLOCKED|API_KEY|referer|requests from this/i.test(t)?'La clave de Firebase no tiene permiso para usar la IA.':/api-not-enabled|has not been used|is disabled|SERVICE_DISABLED|firebasevertexai/i.test(t)?'La IA todavía no está activa en Firebase. Si la acabas de activar, espera unos minutos.':/quota|429|RESOURCE_EXHAUSTED/i.test(t)?'Se alcanzó el límite gratuito de lecturas por ahora. Intenta en unos minutos.':'No se pudo leer la foto.')+det}}
+    const det=' (modelos probados: '+aiLog.join(', ')+'. Detalle: '+t.replace(/\s+/g,' ').replace(/https?:\S+/g,'').trim().slice(0,160)+')';
+    throw{ai:(/quota|429|RESOURCE_EXHAUSTED/i.test(t)?'Se agotó el límite gratuito de la IA de Google por ahora. Espera unos minutos e intenta de nuevo; si se repite, el plan gratuito de tu proyecto no alcanza para este modelo.':/App Check/i.test(t)?'Firebase está exigiendo App Check para la IA. En Firebase → App Check → APIs → Firebase AI Logic, toca "Dejar de aplicar".':/API_KEY_SERVICE_BLOCKED|API_KEY|referer|requests from this/i.test(t)?'La clave de Firebase no tiene permiso para usar la IA.':/api-not-enabled|has not been used|is disabled|SERVICE_DISABLED|firebasevertexai/i.test(t)?'La IA todavía no está activa en Firebase. Si la acabas de activar, espera unos minutos.':/quota|429|RESOURCE_EXHAUSTED/i.test(t)?'Se alcanzó el límite gratuito de lecturas por ahora. Intenta en unos minutos.':'No se pudo leer la foto.')+det}}
   const out=[],seen=new Set();
   for(const arr of res)for(const r of arr){const o=Array.isArray(r)?{categoria:r[0],producto:r[1],descripcion:r[2],unidad:r[3],precio:r[4]}:r;if(!o||!o.producto)continue;
     const k=norm([o.producto,o.descripcion,o.unidad,o.precio].join('|'));if(seen.has(k))continue;seen.add(k);out.push(o)}
