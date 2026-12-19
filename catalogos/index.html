@@ -268,14 +268,16 @@ const monday=(d=new Date())=>{const x=new Date(d.getFullYear(),d.getMonth(),d.ge
 const wkId=()=>{const m=monday();return m.getFullYear()+'-'+String(m.getMonth()+1).padStart(2,'0')+'-'+String(m.getDate()).padStart(2,'0')};
 const critKey=i=>'k'+hash(norm(i.name)+'|'+norm(i.unit)+'|'+norm(i.desc));
 const sameProd=(a,b)=>norm(a.name)===norm(b.name)&&norm(a.unit)===norm(b.unit)&&(norm(a.desc)===norm(b.desc)||sim(toks(a.desc),toks(b.desc))>=.75);
-const critOf=i=>S.crit.find(c=>c.item?c.item===i.id:sameProd(c,i));
-const critItem=c=>{const o=c.item?S.items.find(i=>i.id===c.item):critOffers(c)[0];return o&&!o.removed&&!isBlk(o.prov)?o:null};
+const critOf=i=>S.crit.find(c=>c.item===i.id);
+const critOld=i=>S.crit.find(c=>!c.item&&sameProd(c,i));
+const critItem=c=>{const o=c.item?S.items.find(i=>i.id===c.item):null;return o&&!o.removed&&!isBlk(o.prov)?o:null};
 const critOffers=c=>S.items.filter(i=>!i.removed&&!isBlk(i.prov)&&sameProd(c,i)).sort((a,b)=>a.price-b.price);
 const qtyOf=c=>c.wk===wkId()?(+c.qty||0):0;
 const fmtQ=n=>(+n||0).toLocaleString('es-CL',{maximumFractionDigits:2});
-function toggleCrit(id){if(!U)return;const i=S.items.find(x=>x.id===id);if(!i)return;const c=critOf(i);
+function toggleCrit(id){if(!U)return;const i=S.items.find(x=>x.id===id);if(!i)return;const c=critOf(i),old=critOld(i);
+  if(old){S.crit=S.crit.filter(x=>x!==old);F.deleteDoc(ref('cat_crit',old.id)).catch(fail)}
   if(c){S.crit=S.crit.filter(x=>x!==c);render();F.deleteDoc(ref('cat_crit',c.id)).catch(fail);toast('Quitado de productos críticos');return}
-  const n={id:'i'+hash(i.id),item:i.id,prov:i.prov,price:i.price,name:i.name,desc:i.desc||'',unit:i.unit||'',cat:i.cat||'',qty:0,wk:wkId(),ts:Date.now()};
+  const n={id:'i'+hash(i.id),item:i.id,prov:i.prov,price:i.price,name:i.name,desc:i.desc||'',unit:i.unit||'',cat:i.cat||'',qty:old?+old.qty||0:0,wk:old?.wk||wkId(),ts:Date.now()};
   S.crit.push(n);render();F.setDoc(ref('cat_crit',n.id),n).catch(fail);toast(`${i.name} agregado a productos críticos`)}
 let crDirty=false;
 function crTotals(){let tot=0,n=0;S.crit.forEach(c=>{const o=critItem(c),q=qtyOf(c);if(o&&q>0){tot+=q*o.price;n++}});
@@ -286,9 +288,9 @@ function renderCrit(){
   const a=document.activeElement;if(a&&a.dataset&&a.dataset.cq&&$('crL').contains(a)){crDirty=true;crTotals();return}crDirty=false;
   if(!S.crit.length){$('crL').innerHTML='<div class="empty" style="margin-top:10px"><p class="mut" style="margin:0">Todavía no hay productos críticos. Busca un producto arriba y toca <b>☆ Crítico</b>.</p></div>';$('crF').innerHTML='';return}
   const L=S.crit.slice().sort((x,y)=>norm(x.cat).localeCompare(norm(y.cat))||norm(x.name+x.desc).localeCompare(norm(y.name+y.desc)));
-  $('crL').innerHTML=L.map(c=>{const o=critItem(c),q=qtyOf(c),old=c.wk!==wkId()&&+c.qty>0?c.qty:0;
+  $('crL').innerHTML=L.map(c=>{const o=c.item?critItem(c):null,q=qtyOf(c),old=c.wk!==wkId()&&+c.qty>0?c.qty:0;
     return`<div class="crw" data-ck="${esc(c.id)}"><div><b>${esc(c.name)}</b> <span class="mut">${esc(c.desc)}</span>
-      <div class="mut" style="font-size:13px">${o?`<b>${esc(provName(o.prov))}</b> · ${$f(o.price)} / ${esc(c.unit||'un')}`:`<span class="up">${c.prov?esc(provName(c.prov))+': ':''}ya no está en su lista o el proveedor está bloqueado</span>`}</div></div>
+      <div class="mut" style="font-size:13px">${o?`<b>${esc(provName(o.prov))}</b> · <b style="color:var(--tx)">${$f(o.price)}</b> / ${esc(c.unit||'un')}${(()=>{const R=critOffers(c).filter(x=>x.id!==o.id);return R.length?`<br><span style="font-size:12px">Otros proveedores (referencia): ${R.slice(0,3).map(x=>esc(provName(x.prov))+' '+$f(x.price)).join(' · ')}</span>`:''})()}`:(c.item?`<span class="up">${c.prov?esc(provName(c.prov))+': ':''}ya no está en su lista o el proveedor está bloqueado</span>`:'<span class="up">Elige el proveedor: busca este producto y toca ☆ Crítico en el precio que quieres.</span>')}</div></div>
       <div class="q"><input data-cq="${esc(c.id)}" inputmode="decimal" aria-label="Cantidad de ${esc(c.name)}" value="${q?fmtQ(q):''}" placeholder="${old?'Sem. pasada: '+fmtQ(old):'0'}"><span class="mut" style="font-size:13px">${esc(c.unit||'un')}</span></div>
       <div class="st" data-cs="${esc(c.id)}">${o&&q?$f(q*o.price):'<span class="mut">—</span>'}</div>
       <button class="x" type="button" data-cx="${esc(c.id)}" aria-label="Quitar ${esc(c.name)}">✕</button></div>`}).join('');
