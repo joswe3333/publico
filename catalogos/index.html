@@ -81,6 +81,15 @@ label{display:block;font-size:14px;font-weight:500;margin:10px 0 4px}
 .gh b{font-size:17px}
 .it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:10px 16px;border-bottom:1px solid var(--bd);align-items:center}
 .it:last-child{border:0}
+.crb{min-height:32px;font-size:13px;padding:0 10px;margin-top:4px;border-radius:99px}
+.crb[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:#fff}
+.crw{display:grid;grid-template-columns:minmax(0,1fr) 120px 110px 40px;gap:6px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--bd)}
+.crw:last-child{border:0}
+.crw .q{display:flex;align-items:center;gap:6px}.crw .q input{min-height:44px;text-align:end;font-size:17px;padding:0 10px}
+.crw .st{text-align:end;font-weight:700;white-space:nowrap}
+.crw .x{min-height:40px;padding:0;width:40px}
+.crtot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center;margin-top:14px;padding-top:14px;border-top:2px solid var(--bd)}
+@media(max-width:560px){.crw{grid-template-columns:minmax(0,1fr) auto}.crw .q{grid-column:1}.crw .st{grid-column:2/3;grid-row:2;text-align:end;white-space:normal;font-size:14px}.crw .x{grid-row:1;grid-column:2}}
 .it.best{background:var(--grs)}
 .it .d{font-size:15px}
 .it .m{font-size:13px;color:var(--mut)}
@@ -91,8 +100,16 @@ label{display:block;font-size:14px;font-weight:500;margin:10px 0 4px}
 </style>
 <section class="wrap res">
   <div class="rh"><h2 style="margin:0" id="rT">Productos</h2>
-    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><label class="tg" style="margin:0"><input type="checkbox" id="onlyBest"> Solo el más barato</label><button id="blk" type="button">Proveedores bloqueados</button><button id="xls">Descargar en Excel</button></div></div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><label class="tg" style="margin:0"><input type="checkbox" id="onlyBest"> Solo el más barato</label><button id="goCr" type="button" class="pri">Productos críticos</button><button id="blk" type="button">Proveedores bloqueados</button><button id="xls">Descargar en Excel</button></div></div>
   <div id="res"></div>
+</section>
+<section class="wrap" id="crit" style="padding-bottom:18px;scroll-margin-top:12px">
+  <div class="card">
+    <div class="rh"><h2 style="margin:0">Productos críticos</h2><span class="mut" id="crWk"></span></div>
+    <p class="mut" style="margin:0 0 6px">Marca productos con el botón <b>☆ Crítico</b> en la búsqueda. Aquí anotas la cantidad que necesitas para la semana y ves qué proveedor lo tiene más barato.</p>
+    <div id="crL"></div>
+    <div id="crF"></div>
+  </div>
 </section>
 
 <style>
@@ -183,7 +200,7 @@ const hash=s=>{let h=5381;for(const c of s)h=((h<<5)+h+c.charCodeAt(0))|0;return
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const dfmt=t=>new Date(t).toLocaleDateString('es-CL',{day:'numeric',month:'short',year:'numeric'});
 addEventListener('unhandledrejection',e=>{const m=$('uMsg');if(m&&S.imp)m.textContent='Error: '+String(e.reason&&(e.reason.message||e.reason.code)||e.reason).slice(0,140)});
-const S={items:[],provs:[],ups:[],cat:'',imp:null};
+const S={crit:[],items:[],provs:[],ups:[],cat:'',imp:null};
 let F=null,auth=null,fs=null,U=null,app=null,unsub=[],tt;
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',3800)}
 const isBlk=id=>S.provs.some(p=>p.id===id&&p.blocked);
@@ -191,6 +208,7 @@ const provName=id=>(S.provs.find(p=>p.id===id)||{}).name||'(proveedor borrado)';
 
 /* ---------- búsqueda ---------- */
 function render(){
+  renderCrit();
   const act=S.items.filter(i=>!i.removed&&!isBlk(i.prov)),nb=S.provs.filter(p=>p.blocked).length;
   $('blk').textContent=nb?`Proveedores bloqueados (${nb})`:'Proveedores bloqueados';$('blk').setAttribute('aria-pressed',nb>0);
   $('sub').textContent=act.length?`${act.length.toLocaleString('es-CL')} productos de ${S.provs.length-nb} proveedor${S.provs.length-nb===1?'':'es'}${nb?` · ${nb} bloqueado${nb===1?'':'s'}`:''}`:'Busca un producto en todos tus proveedores';
@@ -218,7 +236,7 @@ function render(){
     ${show.map((i,k)=>{const ch=i.prevPrice?(i.price-i.prevPrice)/i.prevPrice:0;
       return`<div class="it${multi&&k===0?' best':''}" data-id="${esc(i.id)}"><div><div class="d">${multi?'':`<b>${esc(i.name)}</b> `}${multi?'<b>'+esc(provName(i.prov))+'</b>':esc(i.desc)}${multi&&k===0?'<span class="bdg">Más barato</span>':''}</div>
       <div class="m">${[multi?'':esc(provName(i.prov)),esc(i.cat||''),i.code?'cód. '+esc(i.code):'',multi&&k>0?`<span class="up">${pc((i.price-min)/min)} vs. el más barato</span>`:''].filter(Boolean).join(' · ')}</div></div>
-      <div class="p">${$f(i.price)}<small class="mut">por ${esc(i.unit||'un')}</small>${ch?`<small class="${ch>0?'up':'dn'}">${ch>0?'▲':'▼'} ${pc(ch)}</small>`:''}</div></div>`}).join('')}</div>`}).join('')+(total>150?`<p class="mut">Mostrando 150 de ${total}. Escribe más para afinar.</p>`:'');
+      <div class="p">${$f(i.price)}<small class="mut">por ${esc(i.unit||'un')}</small>${ch?`<small class="${ch>0?'up':'dn'}">${ch>0?'▲':'▼'} ${pc(ch)}</small>`:''}${(()=>{const c=critOf(i);return`<button type="button" class="crb" data-cr="${esc(i.id)}" aria-pressed="${!!c}">${c?'★ Crítico':'☆ Crítico'}</button>`})()}</div></div>`}).join('')}</div>`}).join('')+(total>150?`<p class="mut">Mostrando 150 de ${total}. Escribe más para afinar.</p>`:'');
   renderChanges();renderProvs();
 }
 function renderChanges(){
@@ -245,6 +263,58 @@ function sim(a,b){if(!a.size&&!b.size)return 1;let n=0;a.forEach(x=>{if(b.has(x)
 function cluster(L){const by=new Map();L.forEach(i=>{const k=norm(i.name)+'|'+norm(i.unit);(by.get(k)||by.set(k,[]).get(k)).push(i)});const out=[];
   for(const arr of by.values()){const gs=[];for(const i of arr){const t=i._t||(i._t=toks(i.desc));const g=gs.find(g=>g.prov.has(i.prov)===false&&sim(g.t,t)>=.75);if(g){g.items.push(i);g.prov.add(i.prov)}else gs.push({t,items:[i],prov:new Set([i.prov])})}gs.forEach(g=>out.push(g.items))}
   return out}
+/* ---------- productos críticos ---------- */
+const monday=(d=new Date())=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
+const wkId=()=>{const m=monday();return m.getFullYear()+'-'+String(m.getMonth()+1).padStart(2,'0')+'-'+String(m.getDate()).padStart(2,'0')};
+const critKey=i=>'k'+hash(norm(i.name)+'|'+norm(i.unit)+'|'+norm(i.desc));
+const sameProd=(a,b)=>norm(a.name)===norm(b.name)&&norm(a.unit)===norm(b.unit)&&(norm(a.desc)===norm(b.desc)||sim(toks(a.desc),toks(b.desc))>=.75);
+const critOf=i=>S.crit.find(c=>sameProd(c,i));
+const critOffers=c=>S.items.filter(i=>!i.removed&&!isBlk(i.prov)&&sameProd(c,i)).sort((a,b)=>a.price-b.price);
+const qtyOf=c=>c.wk===wkId()?(+c.qty||0):0;
+const fmtQ=n=>(+n||0).toLocaleString('es-CL',{maximumFractionDigits:2});
+function toggleCrit(id){if(!U)return;const i=S.items.find(x=>x.id===id);if(!i)return;const c=critOf(i);
+  if(c){S.crit=S.crit.filter(x=>x!==c);render();F.deleteDoc(ref('cat_crit',c.id)).catch(fail);toast('Quitado de productos críticos');return}
+  const n={id:critKey(i),name:i.name,desc:i.desc||'',unit:i.unit||'',cat:i.cat||'',qty:0,wk:wkId(),ts:Date.now()};
+  S.crit.push(n);render();F.setDoc(ref('cat_crit',n.id),n).catch(fail);toast(`${i.name} agregado a productos críticos`)}
+let crDirty=false;
+function crTotals(){let tot=0,n=0;S.crit.forEach(c=>{const o=critOffers(c)[0],q=qtyOf(c);if(o&&q>0){tot+=q*o.price;n++}});
+  const t=$('crTot');if(t)t.innerHTML=`<span><b style="font-size:20px">${$f(tot)}</b> <span class="mut">costo estimado de la semana · ${n} producto${n===1?'':'s'} con cantidad</span></span>`;return{tot,n}}
+function renderCrit(){
+  $('goCr').textContent=S.crit.length?`Productos críticos (${S.crit.length})`:'Productos críticos';
+  const m=monday();$('crWk').textContent='Semana del '+m.toLocaleDateString('es-CL',{day:'numeric',month:'long'});
+  const a=document.activeElement;if(a&&a.dataset&&a.dataset.cq&&$('crL').contains(a)){crDirty=true;crTotals();return}crDirty=false;
+  if(!S.crit.length){$('crL').innerHTML='<div class="empty" style="margin-top:10px"><p class="mut" style="margin:0">Todavía no hay productos críticos. Busca un producto arriba y toca <b>☆ Crítico</b>.</p></div>';$('crF').innerHTML='';return}
+  const L=S.crit.slice().sort((x,y)=>norm(x.cat).localeCompare(norm(y.cat))||norm(x.name+x.desc).localeCompare(norm(y.name+y.desc)));
+  $('crL').innerHTML=L.map(c=>{const O=critOffers(c),o=O[0],q=qtyOf(c),old=c.wk!==wkId()&&+c.qty>0?c.qty:0;
+    return`<div class="crw" data-ck="${esc(c.id)}"><div><b>${esc(c.name)}</b> <span class="mut">${esc(c.desc)}</span>
+      <div class="mut" style="font-size:13px">${o?`Más barato: <b style="color:var(--grn)">${esc(provName(o.prov))}</b> ${$f(o.price)} / ${esc(c.unit||'un')}${O.length>1?(O[O.length-1].price>o.price?` · ${O.length} proveedores, el más caro ${$f(O[O.length-1].price)}`:` · mismo precio en ${O.length} proveedores`):''}`:'<span class="up">Sin precio: ningún proveedor activo lo tiene</span>'}</div></div>
+      <div class="q"><input data-cq="${esc(c.id)}" inputmode="decimal" aria-label="Cantidad de ${esc(c.name)}" value="${q?fmtQ(q):''}" placeholder="${old?'Sem. pasada: '+fmtQ(old):'0'}"><span class="mut" style="font-size:13px">${esc(c.unit||'un')}</span></div>
+      <div class="st" data-cs="${esc(c.id)}">${o&&q?$f(q*o.price):'<span class="mut">—</span>'}</div>
+      <button class="x" type="button" data-cx="${esc(c.id)}" aria-label="Quitar ${esc(c.name)}">✕</button></div>`}).join('');
+  $('crF').innerHTML=`<div class="crtot"><div id="crTot"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="crCopy">Copiar pedido</button><button type="button" id="crXls">Descargar pedido en Excel</button><button type="button" id="crNew">Nueva semana</button></div></div>`;
+  crTotals()}
+const crSave={};
+function setQty(id,v){const c=S.crit.find(x=>x.id===id);if(!c)return;const q=Math.max(0,parseFloat(String(v).replace(/\./g,'').replace(',','.'))||0);
+  c.qty=q;c.wk=wkId();const o=critOffers(c)[0],st=document.querySelector(`[data-cs="${CSS.escape(id)}"]`);if(st)st.innerHTML=o&&q?$f(q*o.price):'<span class="mut">—</span>';crTotals();
+  clearTimeout(crSave[id]);crSave[id]=setTimeout(()=>F.setDoc(ref('cat_crit',id),{...c}).catch(fail),500)}
+$('crL').addEventListener('input',e=>{const t=e.target.closest('[data-cq]');if(t)setQty(t.dataset.cq,t.value)});
+$('crL').addEventListener('focusout',()=>setTimeout(()=>{if(crDirty&&!$('crL').contains(document.activeElement))renderCrit()},50));
+$('crL').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.cq){const all=[...$('crL').querySelectorAll('[data-cq]')],k=all.indexOf(e.target);(all[k+1]||e.target).focus();if(!all[k+1])e.target.blur()}});
+$('crL').addEventListener('click',e=>{const b=e.target.closest('[data-cx]');if(!b)return;const c=S.crit.find(x=>x.id===b.dataset.cx);if(!c)return;S.crit=S.crit.filter(x=>x!==c);renderCrit();render();F.deleteDoc(ref('cat_crit',c.id)).catch(fail);toast(c.name+' quitado')});
+function orderRows(){const by=new Map();S.crit.forEach(c=>{const q=qtyOf(c);if(!(q>0))return;const o=critOffers(c)[0],pv=o?provName(o.prov):'Sin proveedor';(by.get(pv)||by.set(pv,[]).get(pv)).push({c,q,o})});
+  return[...by.entries()].sort((a,b)=>a[0].localeCompare(b[0],'es'))}
+$('crit').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.id==='crGo')return;
+  if(b.id==='crCopy'){const G=orderRows();if(!G.length)return toast('Anota al menos una cantidad');
+    const txt=G.map(([pv,L])=>`*${pv}*\n`+L.map(({c,q,o})=>`- ${fmtQ(q)} ${c.unit||'un'} ${c.name}${c.desc?' '+c.desc:''}${o?' ('+$f(o.price)+')':''}`).join('\n')).join('\n\n');
+    navigator.clipboard.writeText('Pedido semana del '+monday().toLocaleDateString('es-CL')+'\n\n'+txt).then(()=>toast('Pedido copiado: pégalo en WhatsApp o correo'),()=>dlg(`<h2>Pedido</h2><textarea style="width:100%;min-height:260px">${esc(txt)}</textarea>`,[['Cerrar']]))}
+  if(b.id==='crXls'){if(!window.XLSX)return toast('No se pudo cargar Excel. Revisa internet.');const G=orderRows();if(!G.length)return toast('Anota al menos una cantidad');
+    const rows=[];G.forEach(([pv,L])=>L.forEach(({c,q,o})=>rows.push({Proveedor:pv,Categoría:c.cat,Producto:c.name,Descripción:c.desc,Unidad:c.unit,Cantidad:q,'Precio unitario':o?o.price:'',Subtotal:o?Math.round(q*o.price):''})));
+    rows.push({Proveedor:'TOTAL',Subtotal:rows.reduce((a,r)=>a+(+r.Subtotal||0),0)});
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Pedido');XLSX.writeFile(wb,'pedido_semana_'+wkId()+'.xlsx')}
+  if(b.id==='crNew'){dlg('<h2>Nueva semana</h2><p>Se borran las cantidades anotadas. Los productos críticos se mantienen.</p>',[['Borrar cantidades','pri',()=>{S.crit.forEach(c=>{c.qty=0;c.wk=wkId();F.setDoc(ref('cat_crit',c.id),{...c}).catch(fail)});renderCrit();toast('Cantidades en cero')}],['Cancelar']])}
+});
+$('goCr').onclick=()=>$('crit').scrollIntoView({behavior:'smooth'});
 /* ---------- bloqueo de proveedores ---------- */
 function setBlk(id,v){const p=S.provs.find(x=>x.id===id);if(!p)return;const nv=v??!p.blocked;
   p.blocked=nv;render();if($('dlg').dataset.k==='blk')blkList();
@@ -261,6 +331,7 @@ function dlg(html,btns){$('dlg').dataset.k='';$('dB').innerHTML=html;$('dF').inn
 $('dlg').addEventListener('click',e=>{if(e.target.id==='dlg')$('dlg').hidden=true});
 addEventListener('keydown',e=>{if(e.key==='Escape')$('dlg').hidden=true});
 document.body.addEventListener('click',e=>{
+  const cr=e.target.closest('[data-cr]');if(cr){e.stopPropagation();toggleCrit(cr.dataset.cr);return}
   const it=e.target.closest('.it');if(it){const i=S.items.find(x=>x.id===it.dataset.id);if(!i)return;
     const others=S.items.filter(x=>!x.removed&&x.id!==i.id&&norm(x.name)===norm(i.name)).sort((a,b)=>a.price-b.price).slice(0,8);
     dlg(`<h2>${esc(i.name)}</h2><p class="mut" style="margin:0">${esc(i.desc)} · ${esc(i.unit||'')} · ${esc(i.cat||'')}</p><p style="font-size:28px;font-weight:700;margin:12px 0 0">${$f(i.price)}</p><p class="mut" style="margin:0">${esc(provName(i.prov))}${i.code?' · cód. '+esc(i.code):''}</p>
@@ -457,12 +528,13 @@ function showLogin(on,t){$('login').hidden=!on;if(t!==undefined)$('lIntro').text
   app=ap.initializeApp(FB);
   try{fs=st.initializeFirestore(app,{localCache:st.persistentLocalCache({tabManager:st.persistentMultipleTabManager()})})}catch(e){fs=st.getFirestore(app)}
   auth=au.getAuth(app);F={...au,...st};
-  au.onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];U=u;S.items=[];S.provs=[];S.ups=[];
+  au.onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];U=u;S.crit=[];S.items=[];S.provs=[];S.ups=[];
     if(!u){showLogin(true,'Entra con tu correo. Es la misma cuenta de tus otras apps.');render();return}
     showLogin(false);$('who').textContent=u.email;
     const c=n=>st.collection(fs,'users',u.uid,n);
     unsub.push(st.onSnapshot(c('cat_items'),{includeMetadataChanges:true},s=>{S.items=s.docs.map(d=>{const x=d.data();x.id=d.id;x._s=norm([x.name,x.desc,x.cat,x.unit,x.code].join(' '));return x});
       $('net').textContent=!navigator.onLine||s.metadata.fromCache?'Sin conexión: los cambios se suben al reconectar.':s.metadata.hasPendingWrites?'Guardando…':'Sincronizado.';render()},e=>toast('No se pudieron leer los datos ('+e.code+')')));
+    unsub.push(st.onSnapshot(c('cat_crit'),s=>{S.crit=s.docs.map(d=>({...d.data(),id:d.id}));render()},()=>{}));
     unsub.push(st.onSnapshot(c('cat_provs'),s=>{S.provs=s.docs.map(d=>({...d.data(),id:d.id}));render()},()=>{}));
     unsub.push(st.onSnapshot(st.query(c('cat_uploads'),st.orderBy('ts','desc'),st.limit(30)),s=>{S.ups=s.docs.map(d=>d.data());render()},()=>{}));
   });
