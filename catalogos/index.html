@@ -313,7 +313,7 @@ async function pdfTable(pdf){let anchors=null,hdr=null,rows=[],sect=false,cat=''
 async function readPdf(f){
   const lib=await loadPdfjs().catch(()=>null);if(!lib)throw{ai:'No se pudo cargar el lector de PDF. Revisa internet e intenta de nuevo.'};
   let pdf;try{pdf=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise}catch(e){throw{ai:e&&e.name==='PasswordException'?'El PDF tiene contraseña. Quítala y vuelve a subirlo.':'No se pudo abrir el PDF. Puede estar dañado.'}}
-  const T=await pdfTable(pdf).catch(()=>null);
+  const T=await Promise.race([pdfTable(pdf),new Promise(r=>setTimeout(()=>r(null),30000))]).catch(e=>{console.error(e);return null});
   if(T){const g=guessMap(T.hdr);if(g.price!=null&&g.name!=null&&T.rows.length>=2){const m={...g};S.imp={file:f.name,hdr:T.hdr,rows:T.rows,map:m,pdf:true};return true}}
   // PDF escaneado o sin tabla: se lee cada página como foto con IA
   const np=Math.min(pdf.numPages,8),all=[];
@@ -345,7 +345,7 @@ async function readFile(f){
       S.imp={file:f.name,hdr,rows:bestS.slice(h+1),map:guessMap(hdr)};
     }
     $('uMsg').textContent='';showPreview();
-  }catch(e){$('uMsg').textContent=e&&e.ai?e.ai:'No se pudo leer el archivo. Si es un .numbers, guárdalo como Excel o CSV.'}
+  }catch(e){console.error(e);$('uMsg').textContent=e&&e.ai?e.ai:'No se pudo leer el archivo ('+String(e&&(e.message||e.name)||e).replace(/\s+/g,' ').slice(0,110)+'). Si es un .numbers, guárdalo como Excel o CSV.'}
 }
 function buildRows(){const{rows,map}=S.imp,g=(r,f)=>map[f]==null?'':String(r[map[f]]??'').trim();const out=[],seen={};let skip=0,lastCat='';
   for(const r of rows){const name=g(r,'name'),price=parsePrice(map.price==null?'':r[map.price]);let cat=g(r,'cat');if(cat)lastCat=cat;else cat=lastCat;
