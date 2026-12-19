@@ -85,6 +85,11 @@ label{display:block;font-size:14px;font-weight:500;margin:10px 0 4px}
 .crb[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:#fff}
 .crw{display:grid;grid-template-columns:minmax(0,1fr) 120px 110px 40px;gap:6px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--bd)}
 .crw:last-child{border:0}
+.crw select{min-height:38px;font-size:14px;padding:0 8px;margin-top:6px;max-width:100%;width:auto}
+.crs{position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--card);border:1px solid var(--bd);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.15);max-height:360px;overflow:auto}
+.crs button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:start;border:0;border-bottom:1px solid var(--bd);border-radius:0;background:transparent;padding:10px 14px;min-height:0;font-weight:400}
+.crs button:last-child{border:0}.crs button:hover,.crs button:focus{background:var(--acs)}
+.crs .pp{font-weight:700;white-space:nowrap}
 .crw .q{display:flex;align-items:center;gap:6px}.crw .q input{min-height:44px;text-align:end;font-size:17px;padding:0 10px}
 .crw .st{text-align:end;font-weight:700;white-space:nowrap}
 .crw .x{min-height:40px;padding:0;width:40px}
@@ -106,7 +111,8 @@ label{display:block;font-size:14px;font-weight:500;margin:10px 0 4px}
 <section class="wrap" id="crit" style="padding-bottom:18px;scroll-margin-top:12px">
   <div class="card">
     <div class="rh"><h2 style="margin:0">Productos críticos</h2><span class="mut" id="crWk"></span></div>
-    <p class="mut" style="margin:0 0 6px">Marca productos con el botón <b>☆ Crítico</b> en la búsqueda. Aquí anotas la cantidad que necesitas para la semana con el proveedor que elegiste.</p>
+    <p class="mut" style="margin:0 0 6px">Agrega productos aquí abajo (o con <b>☆ Crítico</b> en la búsqueda), elige el proveedor en cada uno y anota la cantidad de la semana.</p>
+    <div style="position:relative;margin:8px 0 4px"><input id="crQ" type="search" autocomplete="off" placeholder="Agregar producto crítico: escribe camarón, pollo, salmón…" aria-label="Agregar producto crítico"><div id="crS" class="crs" hidden></div></div>
     <div id="crL"></div>
     <div id="crF"></div>
   </div>
@@ -272,6 +278,9 @@ const critOf=i=>S.crit.find(c=>c.item===i.id);
 const critOld=i=>S.crit.find(c=>!c.item&&sameProd(c,i));
 const critItem=c=>{const o=c.item?S.items.find(i=>i.id===c.item):null;return o&&!o.removed&&!isBlk(o.prov)?o:null};
 const critOffers=c=>S.items.filter(i=>!i.removed&&!isBlk(i.prov)&&sameProd(c,i)).sort((a,b)=>a.price-b.price);
+const altOffers=c=>{const nt=[...toks(c.name)],dt=toks(c.desc),cur=c.item&&S.items.find(i=>i.id===c.item);
+  const L=S.items.filter(i=>!i.removed&&!isBlk(i.prov)&&(i.id===c.item||(()=>{const t=toks(i.name+' '+i.desc);return nt.length&&nt.every(w=>t.has(w))&&(!dt.size||sim(dt,t)>=.5)})()));
+  if(cur&&!L.includes(cur))L.push(cur);return L.sort((a,b)=>a.price-b.price).slice(0,12)};
 const qtyOf=c=>c.wk===wkId()?(+c.qty||0):0;
 const fmtQ=n=>(+n||0).toLocaleString('es-CL',{maximumFractionDigits:2});
 function toggleCrit(id){if(!U)return;const i=S.items.find(x=>x.id===id);if(!i)return;const c=critOf(i),old=critOld(i);
@@ -290,7 +299,8 @@ function renderCrit(){
   const L=S.crit.slice().sort((x,y)=>norm(x.cat).localeCompare(norm(y.cat))||norm(x.name+x.desc).localeCompare(norm(y.name+y.desc)));
   $('crL').innerHTML=L.map(c=>{const o=c.item?critItem(c):null,q=qtyOf(c),old=c.wk!==wkId()&&+c.qty>0?c.qty:0;
     return`<div class="crw" data-ck="${esc(c.id)}"><div><b>${esc(c.name)}</b> <span class="mut">${esc(c.desc)}</span>
-      <div class="mut" style="font-size:13px">${o?`<b>${esc(provName(o.prov))}</b> · <b style="color:var(--tx)">${$f(o.price)}</b> / ${esc(c.unit||'un')}${(()=>{const R=critOffers(c).filter(x=>x.id!==o.id);return R.length?`<br><span style="font-size:12px">Otros proveedores (referencia): ${R.slice(0,3).map(x=>esc(provName(x.prov))+' '+$f(x.price)).join(' · ')}</span>`:''})()}`:(c.item?`<span class="up">${c.prov?esc(provName(c.prov))+': ':''}ya no está en su lista o el proveedor está bloqueado</span>`:'<span class="up">Elige el proveedor: busca este producto y toca ☆ Crítico en el precio que quieres.</span>')}</div></div>
+      ${(()=>{const A=altOffers(c);if(!A.length)return`<div class="up" style="font-size:13px">${c.item?(c.prov?esc(provName(c.prov))+': ':'')+'ya no está en su lista o el proveedor está bloqueado':'Elige el proveedor'}</div>`;
+        const sel=o?o.id:'';return`<div><select data-cp="${esc(c.id)}" aria-label="Proveedor para ${esc(c.name)}">${sel?'':'<option value="" selected>Elige el proveedor…</option>'}${A.map(x=>`<option value="${esc(x.id)}"${x.id===sel?' selected':''}>${esc(provName(x.prov))} · ${$f(x.price)} / ${esc(x.unit||'un')}${x.name!==c.name||x.desc!==c.desc?' — '+esc((x.name+' '+x.desc).slice(0,40)):''}${x===A[0]&&A.length>1?' (más barato)':''}</option>`).join('')}</select></div>`})()}</div>
       <div class="q"><input data-cq="${esc(c.id)}" inputmode="decimal" aria-label="Cantidad de ${esc(c.name)}" value="${q?fmtQ(q):''}" placeholder="${old?'Sem. pasada: '+fmtQ(old):'0'}"><span class="mut" style="font-size:13px">${esc(c.unit||'un')}</span></div>
       <div class="st" data-cs="${esc(c.id)}">${o&&q?$f(q*o.price):'<span class="mut">—</span>'}</div>
       <button class="x" type="button" data-cx="${esc(c.id)}" aria-label="Quitar ${esc(c.name)}">✕</button></div>`}).join('');
@@ -300,6 +310,8 @@ const crSave={};
 function setQty(id,v){const c=S.crit.find(x=>x.id===id);if(!c)return;const q=Math.max(0,parseFloat(String(v).replace(/\./g,'').replace(',','.'))||0);
   c.qty=q;c.wk=wkId();const o=critItem(c),st=document.querySelector(`[data-cs="${CSS.escape(id)}"]`);if(st)st.innerHTML=o&&q?$f(q*o.price):'<span class="mut">—</span>';crTotals();
   clearTimeout(crSave[id]);crSave[id]=setTimeout(()=>F.setDoc(ref('cat_crit',id),{...c}).catch(fail),500)}
+$('crL').addEventListener('change',e=>{const t=e.target.closest('[data-cp]');if(!t||!t.value)return;const c=S.crit.find(x=>x.id===t.dataset.cp),i=S.items.find(x=>x.id===t.value);if(!c||!i)return;
+  Object.assign(c,{item:i.id,prov:i.prov,price:i.price,name:i.name,desc:i.desc||'',unit:i.unit||'',cat:i.cat||c.cat||''});render();F.setDoc(ref('cat_crit',c.id),{...c}).catch(fail);toast('Proveedor: '+provName(i.prov)+' '+$f(i.price))});
 $('crL').addEventListener('input',e=>{const t=e.target.closest('[data-cq]');if(t)setQty(t.dataset.cq,t.value)});
 $('crL').addEventListener('focusout',()=>setTimeout(()=>{if(crDirty&&!$('crL').contains(document.activeElement))renderCrit()},50));
 $('crL').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.cq){const all=[...$('crL').querySelectorAll('[data-cq]')],k=all.indexOf(e.target);(all[k+1]||e.target).focus();if(!all[k+1])e.target.blur()}});
@@ -317,6 +329,14 @@ $('crit').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Pedido');XLSX.writeFile(wb,'pedido_semana_'+wkId()+'.xlsx')}
   if(b.id==='crNew'){dlg('<h2>Nueva semana</h2><p>Se borran las cantidades anotadas. Los productos críticos se mantienen.</p>',[['Borrar cantidades','pri',()=>{S.crit.forEach(c=>{c.qty=0;c.wk=wkId();F.setDoc(ref('cat_crit',c.id),{...c}).catch(fail)});renderCrit();toast('Cantidades en cero')}],['Cancelar']])}
 });
+function crSearch(){const q=norm($('crQ').value),T=q.split(' ').filter(Boolean),box=$('crS');if(!T.length){box.hidden=true;return}
+  const L=S.items.filter(i=>!i.removed&&!isBlk(i.prov)&&T.every(t=>i._s.includes(t))).sort((a,b)=>norm(a.name+a.desc).localeCompare(norm(b.name+b.desc))||a.price-b.price).slice(0,30);
+  box.innerHTML=L.length?L.map(i=>{const on=!!critOf(i);return`<button type="button" data-ca="${esc(i.id)}"${on?' disabled':''}><span><b>${esc(i.name)}</b> <span class="mut">${esc(i.desc)}</span><br><span class="mut" style="font-size:13px">${esc(provName(i.prov))}${on?' · ya está en críticos':''}</span></span><span class="pp">${$f(i.price)}<br><span class="mut" style="font-size:12px;font-weight:400">${esc(i.unit||'un')}</span></span></button>`}).join(''):'<p class="mut" style="margin:0;padding:12px 14px">Ningún producto coincide.</p>';box.hidden=false}
+$('crQ').addEventListener('input',crSearch);$('crQ').addEventListener('focus',crSearch);
+$('crS').addEventListener('click',e=>{const b=e.target.closest('[data-ca]');if(!b)return;toggleCrit(b.dataset.ca);$('crQ').value='';$('crS').hidden=true;
+  setTimeout(()=>{const k=S.crit.find(c=>c.item===b.dataset.ca);const inp=k&&document.querySelector(`[data-cq="${CSS.escape(k.id)}"]`);if(inp){inp.scrollIntoView({block:'center',behavior:'smooth'});inp.focus()}},150)});
+document.addEventListener('click',e=>{if(!e.target.closest('#crS')&&e.target.id!=='crQ')$('crS').hidden=true});
+$('crQ').addEventListener('keydown',e=>{if(e.key==='Escape'){$('crS').hidden=true;e.target.blur()}if(e.key==='Enter'){const f=$('crS').querySelector('[data-ca]:not([disabled])');if(f)f.click()}});
 $('goCr').onclick=()=>$('crit').scrollIntoView({behavior:'smooth'});
 /* ---------- bloqueo de proveedores ---------- */
 function setBlk(id,v){const p=S.provs.find(x=>x.id===id);if(!p)return;const nv=v??!p.blocked;
