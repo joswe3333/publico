@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#c1121f">
+<title>Cronograma de compras</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eef0f4);--mut:light-dark(#5b6170,#9aa1b0);--line:light-dark(#e3e5ea,#262b35);--soft:light-dark(#f6f6f8,#171b22);--red:light-dark(#c1121f,#ef4b55);--redbg:light-dark(#fbe7e8,#3a1418);--blue:light-dark(#0b4f8a,#6aa9e6);--bluebg:light-dark(#e3eef8,#10263b);--ok:light-dark(#2f6b3a,#7cc58a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+h1,h2,h3{font-weight:700;line-height:1.1;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<style>
+header{background:var(--red);color:#fff}
+.hd{max-width:1240px;margin:auto;padding:calc(18px + env(safe-area-inset-top)) 16px 0;display:flex;gap:14px;align-items:center}
+.logo{width:48px;height:48px;border-radius:50%;background:#111;color:#fff;display:grid;place-items:center;font-weight:700;font-size:26px;flex:none;border:2px solid #fff}
+.hd h1{font-size:clamp(26px,5vw,40px)}
+.hd p{margin:2px 0 0;opacity:.9;font-size:15px}
+nav{max-width:1240px;margin:auto;padding:14px 16px 0;display:flex;gap:4px;overflow-x:auto}
+nav button{flex:none;background:transparent;border:0;color:#fff;padding:10px 14px;min-height:44px;border-radius:10px 10px 0 0;opacity:.85;font-weight:600}
+nav button[aria-current=true]{background:var(--bg);color:var(--red);opacity:1}
+#st{font-size:13px;opacity:.9;margin-left:auto;text-align:right}
+#st button{background:transparent;border:1px solid #fff8;color:#fff;border-radius:8px;padding:4px 10px;margin-top:4px;font-size:13px}
+#login{position:fixed;inset:0;background:var(--bg);z-index:8;display:grid;place-items:center;padding:20px}
+#login[hidden]{display:none}
+#login form{width:min(380px,100%);display:flex;flex-direction:column;gap:10px}
+#login .logo{margin-bottom:6px}
+</style>
+<header>
+  <div class="hd"><div class="logo" aria-hidden="true">M</div><div><h1>Cronograma de compras</h1><p>Grupo Mil Sabores · qué pedir, a quién y cuándo</p></div><div id="st"><span id="who">Conectando…</span><br><button id="out" hidden>Salir</button></div></div>
+  <nav id="tabs" aria-label="Secciones"></nav>
+</header>
+<style>
+main{max-width:1240px;margin:auto;padding:22px 16px 60px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
+.bar h2{font-size:clamp(24px,4vw,34px);margin-right:auto}
+.btn{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:9px 14px;min-height:44px;font-weight:600}
+.btn.p{background:var(--red);border-color:var(--red);color:#fff}
+.btn.b{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.s{min-height:36px;padding:5px 10px;font-size:14px}
+.btn:disabled{opacity:.45;cursor:default}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px;font-size:16px;width:100%}
+input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--red)}
+.num{width:96px;text-align:right}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px}
+.card{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--bg);display:flex;flex-direction:column;gap:8px}
+.card h3{font-size:20px}
+.card.due{border-color:var(--red);box-shadow:inset 5px 0 0 var(--red)}
+.card.arr{border-color:var(--blue);box-shadow:inset 5px 0 0 var(--blue)}
+.meta{color:var(--mut);font-size:14px}
+.chip{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600}
+.chip.r{background:var(--redbg);color:var(--red)}.chip.b{background:var(--bluebg);color:var(--blue)}.chip.g{background:var(--soft);color:var(--ok)}
+section{margin-bottom:30px}
+section>h3{font-size:22px;margin-bottom:12px;display:flex;gap:10px;align-items:baseline}
+section>h3 small{font-weight:400;color:var(--mut);font-size:15px}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:22px;color:var(--mut)}
+.big{font-size:clamp(40px,8vw,64px);font-weight:700;line-height:1;color:var(--red)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:26px}
+.kpi{background:var(--soft);border-radius:14px;padding:14px 16px}
+.kpi b{display:block;font-size:34px;line-height:1.1}
+.kpi span{color:var(--mut);font-size:14px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mut);font-weight:600}
+td.n,th.n{text-align:right}
+.wk td,.wk th{border:1px solid var(--line);text-align:center;min-width:92px}
+.wk th:first-child,.wk td:first-child{text-align:left;min-width:150px}
+.wk .today{background:var(--soft)}
+.wk button{border:0;margin:2px;cursor:pointer}
+.low{color:var(--red);font-weight:700}
+dialog{border:0;border-radius:16px;padding:0;width:min(860px,96vw);max-height:92vh;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0005}
+dialog::backdrop{background:#0008}
+.dh{background:var(--red);color:#fff;padding:16px 18px;display:flex;gap:10px;align-items:start}
+.dh h3{font-size:24px}.dh p{margin:2px 0 0;font-size:14px;opacity:.9}
+.dh .x{margin-left:auto;background:transparent;border:0;color:#fff;font-size:26px;min-width:44px;min-height:44px}
+.db{padding:18px;overflow:auto;max-height:calc(92vh - 150px)}
+.df{padding:12px 18px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)}
+label.inl{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:15px}
+.days{display:flex;flex-wrap:wrap;gap:6px}
+.days label{flex-direction:row;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:var(--ink)}
+.hint{font-size:14px;color:var(--mut);margin:6px 0 0}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:12px;font-size:15px;z-index:9}
+.why{font-size:12px;color:var(--mut)}
+</style>
+<main id="app"><p class="meta">Cargando…</p></main>
+<dialog id="dlg"></dialog>
+<div id="login" hidden><form id="lForm"><div class="logo" aria-hidden="true">M</div><h2 style="font-size:30px">Cronograma de compras</h2><p class="meta" id="lIntro">Entra con la cuenta de la empresa.</p>
+<label>Correo<input id="lEmail" type="email" autocomplete="username" required></label>
+<label>Contraseña<input id="lPass" type="password" autocomplete="current-password"></label>
+<button class="btn p" type="submit">Entrar</button><button class="btn" type="button" id="lReset">Olvidé mi contraseña</button><p class="meta" id="lMsg" role="status"></p></form></div>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+{
+const DEF_LOC=['Tanta','Japonés','Argentina','Dulce luna','Tanta salón','Japonés salón','Argentina salón'];
+const DOW=[1,2,3,4,5,6,0], DN=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'], DL=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+const TABS=[['hoy','Hoy'],['semana','Semana'],['productos','Productos'],['proveedores','Proveedores'],['historial','Historial'],['ajustes','Ajustes']];
+const S={proveedores:[],productos:[],pedidos:[],config:{locales:DEF_LOC}};
+let db=null,mode='cargando',tab='hoy',F=iso(new Date()),ped=null,fProv='',fTxt='',fEst='';
+const $=i=>document.getElementById(i);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+const P=s=>{const[a,b,c]=s.split('-');return new Date(+a,b-1,+c)};
+const addD=(s,n)=>{const d=P(s);d.setDate(d.getDate()+n);return iso(d)};
+const nice=s=>{const d=P(s);return DL[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)};
+const num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isFinite(n)?n:0};
+const fx=n=>(Math.round(n*100)/100).toLocaleString('es-CL');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+const locs=()=>(S.config.locales&&S.config.locales.length)?S.config.locales:DEF_LOC;
+const prov=id=>S.proveedores.find(p=>p.id===id);
+const prodsOf=id=>S.productos.filter(p=>p.proveedorId===id).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+const today=()=>iso(new Date());
+function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2600)}
+
+/* ---------- Firebase (mismo proyecto que Inventario) ---------- */
+const FB={apiKey:"AIzaSyATiq9Cd94lIvYbin93UpryCiiqDQGsaP8",authDomain:"finanzas-50168.firebaseapp.com",projectId:"finanzas-50168",storageBucket:"finanzas-50168.firebasestorage.app",messagingSenderId:"944178970745",appId:"1:944178970745:web:6445f3673765e81de394a8"};
+const FV='https://www.gstatic.com/firebasejs/11.10.0/',BASE=['empresas','milsabores'],COL={proveedores:'cr_proveedores',productos:'cr_productos',pedidos:'cr_pedidos'};
+let FX=null,fs=null,fbAuth=null,unsubs=[];
+const clean=o=>JSON.parse(JSON.stringify(o));
+const fail=e=>toast('No se pudo guardar ('+(e.code||'error')+')');
+async function put(col,o){if(!db)return;const a=S[col],i=a.findIndex(x=>x.id===o.id);if(i>=0)a[i]=o;else a.push(o);render();FX.setDoc(FX.doc(fs,...BASE,COL[col],String(o.id)),clean(o)).catch(fail)}
+async function del(col,id){if(!db)return;S[col]=S[col].filter(x=>x.id!==id);render();FX.deleteDoc(FX.doc(fs,...BASE,COL[col],String(id))).catch(fail)}
+async function putCfg(c){S.config={...S.config,...c};render();if(db)FX.setDoc(FX.doc(fs,...BASE,'cr_config','general'),clean(S.config)).catch(fail)}
+function showLogin(on,t){$('login').hidden=!on;if(t!==undefined)$('lIntro').textContent=t}
+const LE={'auth/invalid-credential':'Correo o contraseña incorrectos.','auth/invalid-email':'El correo no es válido.','auth/missing-password':'Escribe tu contraseña.','auth/network-request-failed':'Sin conexión a internet.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.','auth/user-disabled':'Esta cuenta está desactivada.'};
+async function doLogin(reset){const e=$('lEmail').value.trim(),p=$('lPass').value,m=$('lMsg');if(!FX){m.textContent='Cargando, intenta en un momento.';return}
+  if(!e){m.textContent='Escribe el correo.';return}if(!reset&&!p){m.textContent='Escribe la contraseña.';return}m.textContent='Un momento…';
+  try{if(reset){await FX.sendPasswordResetEmail(fbAuth,e);m.textContent='Te enviamos un correo para crear una contraseña nueva.';return}await FX.signInWithEmailAndPassword(fbAuth,e,p);$('lPass').value='';m.textContent=''}
+  catch(err){m.textContent=LE[err.code]||('Error: '+err.code)}}
+$('lForm').addEventListener('submit',e=>{e.preventDefault();doLogin(false)});
+$('lReset').onclick=()=>doLogin(true);
+$('out').onclick=()=>{if(fbAuth)FX.signOut(fbAuth)};
+async function boot(){
+  try{
+    const[ap,au,st]=await Promise.all(['firebase-app.js','firebase-auth.js','firebase-firestore.js'].map(f=>import(FV+f)));
+    const app=ap.initializeApp(FB);
+    try{fs=st.initializeFirestore(app,{localCache:st.persistentLocalCache({tabManager:st.persistentMultipleTabManager()})})}catch(e){fs=st.getFirestore(app)}
+    fbAuth=au.getAuth(app);FX={...au,...st};
+    au.onAuthStateChanged(fbAuth,u=>{
+      unsubs.forEach(f=>f());unsubs=[];S.proveedores=[];S.productos=[];S.pedidos=[];
+      if(!u){db=null;mode='fuera';$('who').textContent='';$('out').hidden=true;showLogin(true,'Entra con la cuenta de la empresa. Es la misma de la app de Inventario.');render();return}
+      db=true;mode='nube';showLogin(false);$('who').textContent=u.email;$('out').hidden=false;render();
+      Object.entries(COL).forEach(([k,c])=>unsubs.push(st.onSnapshot(st.collection(fs,...BASE,c),{includeMetadataChanges:k==='productos'},s=>{
+        S[k]=s.docs.map(d=>({...d.data(),id:d.id}));
+        if(k==='productos')$('who').textContent=u.email+(s.metadata.fromCache?' · sin conexión':s.metadata.hasPendingWrites?' · guardando…':' · en línea');
+        render()},e=>toast('No se pudieron leer los datos ('+e.code+'). Revisa las reglas de Firestore.'))));
+      unsubs.push(st.onSnapshot(st.doc(fs,...BASE,'cr_config','general'),s=>{if(s.exists())S.config={...S.config,...s.data()};render()},()=>{}));
+    });
+  }catch(e){showLogin(true,'No se pudo cargar. Revisa tu conexión a internet y vuelve a abrir la app.')}
+}
+
+/* ---------- cálculo ---------- */
+function ciclo(p,fecha){const ds=p.dias||[];if(!ds.length)return 7;const w=P(fecha).getDay();for(let k=1;k<=7;k++)if(ds.includes((w+k)%7))return k;return 7}
+const pideHoy=(p,f)=>(p.dias||[]).includes(P(f).getDay());
+const llegaHoy=(p,f)=>(p.dias||[]).includes(P(addD(f,-(+p.entrega||0))).getDay());
+const diario=pr=>locs().reduce((a,l)=>a+num(pr.consumo?.[l]),0)/7;
+function enCamino(pid,excl){let t=0;for(const o of S.pedidos){if(o.estado!=='pedido'||o.id===excl)continue;for(const it of o.items||[])if(it.pid===pid)t+=num(it.cant)}return t}
+function calc(pr,pv,fecha,excl){
+  const d=diario(pr),lead=+pv.entrega||0,c=ciclo(pv,fecha),seg=pr.seguridad===undefined||pr.seguridad===''?1:num(pr.seguridad);
+  const dias=lead+c+seg,cam=enCamino(pr.id,excl),need=d*dias-num(pr.stock)-cam,m=num(pr.multiplo)||1;
+  return{d,dias,lead,c,seg,cam,sug:need<=0?0:Math.ceil(need/m-1e-9)*m};
+}
+const alcanza=pr=>{const d=diario(pr);return d>0?num(pr.stock)/d:Infinity};
+
+/* ---------- vistas ---------- */
+function render(){
+  $('tabs').innerHTML=TABS.map(([k,v])=>`<button data-tab="${k}" aria-current="${k===tab}">${v}</button>`).join('');
+  const f={hoy:vHoy,semana:vSemana,productos:vProductos,proveedores:vProveedores,historial:vHistorial,ajustes:vAjustes}[tab];
+  const a=$('app'),y=scrollY,fid=document.activeElement?.id;
+  a.innerHTML=f();
+  if(fid&&$(fid)&&fid.startsWith('f-')){const e=$(fid);e.focus();if(e.setSelectionRange&&e.type==='search'){const l=e.value.length;e.setSelectionRange(l,l)}}
+  scrollTo(0,y);
+  if(dlgOpen==='ped')drawPed();
+}
+function emptyStart(){
+  return `<div class="empty"><h3 style="color:var(--ink);margin-bottom:8px">Para empezar</h3>
+  <p>Primero agrega tus <b>proveedores</b> con los días en que les pides y cuántos días tardan en entregar. Luego carga los <b>productos</b> de cada proveedor con el stock de bodega y el consumo semanal de cada local (también puedes importarlos desde Excel). Con eso, esta pantalla te muestra cada día a quién pedirle y cuánto.</p>
+  <div class="bar" style="margin:12px 0 0"><button class="btn p" data-act="newProv">Agregar proveedor</button><button class="btn" data-tab="productos">Ir a productos</button></div></div>`;
+}
+function vHoy(){
+  const due=S.proveedores.filter(p=>pideHoy(p,F)).sort((a,b)=>(a.hora||'99').localeCompare(b.hora||'99'));
+  const arr=S.pedidos.filter(o=>o.fechaEntrega===F).sort((a,b)=>(prov(a.proveedorId)?.nombre||'').localeCompare(prov(b.proveedorId)?.nombre||''));
+  const late=S.pedidos.filter(o=>o.estado==='pedido'&&o.fechaEntrega<today());
+  const low=S.productos.filter(p=>alcanza(p)<2);
+  const pend=due.filter(p=>!S.pedidos.find(o=>o.id===p.id+'_'+F)).length;
+  let h=`<div class="bar"><h2>${F===today()?'Hoy, ':''}${esc(nice(F))}</h2>
+    <button class="btn" data-act="day" data-n="-1" aria-label="Día anterior">‹</button>
+    <input type="date" id="f-fecha" value="${F}" style="width:auto">
+    <button class="btn" data-act="day" data-n="1" aria-label="Día siguiente">›</button>
+    ${F!==today()?'<button class="btn" data-act="today">Hoy</button>':''}</div>`;
+  if(!S.proveedores.length)return h+emptyStart();
+  h+=`<div class="kpis"><div class="kpi"><b style="color:var(--red)">${pend}</b><span>pedidos por hacer este día</span></div>
+  <div class="kpi"><b style="color:var(--blue)">${arr.filter(o=>o.estado==='pedido').length}</b><span>entregas por recibir</span></div>
+  <div class="kpi"><b>${late.length}</b><span>entregas atrasadas</span></div>
+  <div class="kpi"><b>${low.length}</b><span>productos que alcanzan menos de 2 días</span></div></div>`;
+  h+=`<section><h3>Pedir ${F===today()?'hoy':'este día'} <small>${due.length} proveedor${due.length===1?'':'es'}</small></h3>`;
+  h+=due.length?`<div class="grid">${due.map(cardDue).join('')}</div>`:`<p class="empty">No hay proveedores con pedido programado para el ${esc(DL[P(F).getDay()])}.</p>`;
+  h+=`</section><section><h3>Llegan ${F===today()?'hoy':'este día'} <small>${arr.length}</small></h3>`;
+  h+=arr.length?`<div class="grid">${arr.map(cardArr).join('')}</div>`:`<p class="empty">No hay entregas registradas para este día.</p>`;
+  h+=`</section>`;
+  if(late.length)h+=`<section><h3 style="color:var(--red)">Atrasados</h3><div class="grid">${late.map(cardArr).join('')}</div></section>`;
+  if(low.length)h+=`<section><h3>Stock bajo <small>según consumo de los locales</small></h3><div class="scroll"><table class="stack"><thead><tr><th>Producto</th><th>Proveedor</th><th class="n">Stock</th><th class="n">Consumo/día</th><th class="n">Alcanza</th></tr></thead><tbody>${low.map(p=>`<tr><td>${esc(p.nombre)}</td><td>${esc(prov(p.proveedorId)?.nombre||'—')}</td><td class="n">${fx(num(p.stock))} ${esc(p.unidad||'')}</td><td class="n">${fx(diario(p))}</td><td class="n low">${fx(alcanza(p))} días</td></tr>`).join('')}</tbody></table></div></section>`;
+  return h;
+}
+function cardDue(p){
+  const o=S.pedidos.find(x=>x.id===p.id+'_'+F),pr=prodsOf(p.id);
+  const n=o?(o.items||[]).filter(i=>num(i.cant)>0).length:pr.filter(x=>calc(x,p,F).sug>0).length;
+  const late=!o&&F===today()&&p.hora&&new Date().toTimeString().slice(0,5)>p.hora;
+  return `<div class="card due"><div style="display:flex;gap:8px;align-items:start"><h3 style="margin-right:auto">${esc(p.nombre)}</h3>${o?'<span class="chip g">Pedido hecho</span>':late?'<span class="chip r">Pasó la hora</span>':'<span class="chip r">Pendiente</span>'}</div>
+  <div class="meta">${p.hora?'Pedir antes de las '+esc(p.hora)+' · ':''}llega el ${esc(nice(addD(F,+p.entrega||0)))}</div>
+  <div class="meta">${o?n+' productos pedidos':n+' de '+pr.length+' productos con sugerencia'}</div>
+  <button class="btn ${o?'':'p'}" data-act="ped" data-id="${esc(p.id)}" data-f="${F}">${o?'Ver / editar pedido':'Armar pedido'}</button></div>`;
+}
+function cardArr(o){
+  const p=prov(o.proveedorId),n=(o.items||[]).filter(i=>num(i.cant)>0).length;
+  const ch=o.estado==='pedido'?(o.fechaEntrega<today()?'<span class="chip r">Atrasado</span>':'<span class="chip b">Por recibir</span>'):o.estado==='incompleto'?'<span class="chip r">Llegó incompleto</span>':'<span class="chip g">Recibido</span>';
+  return `<div class="card arr"><div style="display:flex;gap:8px;align-items:start"><h3 style="margin-right:auto">${esc(p?.nombre||'Proveedor borrado')}</h3>${ch}</div>
+  <div class="meta">Pedido el ${esc(nice(o.fecha))} · entrega ${esc(nice(o.fechaEntrega))} · ${n} productos</div>
+  <button class="btn ${o.estado==='pedido'?'b':''}" data-act="rec" data-id="${esc(o.id)}">${o.estado==='pedido'?'Recibir':'Ver recepción'}</button></div>`;
+}
+function vSemana(){
+  const d=P(F),off=(d.getDay()+6)%7,mon=addD(F,-off),days=[...Array(7)].map((_,i)=>addD(mon,i));
+  let h=`<div class="bar"><h2>Semana del ${esc(P(mon).getDate()+'/'+(P(mon).getMonth()+1))}</h2>
+  <button class="btn" data-act="day" data-n="-7" aria-label="Semana anterior">‹</button><button class="btn" data-act="today">Esta semana</button><button class="btn" data-act="day" data-n="7" aria-label="Semana siguiente">›</button></div>`;
+  if(!S.proveedores.length)return h+emptyStart();
+  const ps=[...S.proveedores].sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  h+=`<p class="meta" style="margin-top:-8px"><span class="chip r">Pedir</span> día de pedido · <span class="chip b">Llega</span> día de entrega. Toca un “Pedir” para armar ese pedido.</p>
+  <div class="scroll"><table class="wk"><thead><tr><th>Proveedor</th>${days.map(x=>`<th class="${x===today()?'today':''}">${DN[P(x).getDay()]} ${P(x).getDate()}</th>`).join('')}</tr></thead><tbody>
+  ${ps.map(p=>`<tr><td><b>${esc(p.nombre)}</b><div class="why">${p.hora?'hasta '+esc(p.hora)+' · ':''}${+p.entrega||0} día(s) de entrega</div></td>${days.map(x=>{
+    let c='';if(pideHoy(p,x)){const o=S.pedidos.find(q=>q.id===p.id+'_'+x);c+=`<button class="chip ${o?'g':'r'}" data-act="ped" data-id="${esc(p.id)}" data-f="${x}">${o?'Pedido':'Pedir'}</button>`}
+    if(llegaHoy(p,x))c+=`<span class="chip b">Llega</span>`;return `<td class="${x===today()?'today':''}">${c}</td>`}).join('')}</tr>`).join('')}
+  </tbody></table></div>`;
+  return h;
+}
+function vProductos(){
+  let list=[...S.productos].sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  if(fProv)list=list.filter(p=>p.proveedorId===fProv);
+  if(fTxt)list=list.filter(p=>norm(p.nombre).includes(norm(fTxt)));
+  let h=`<div class="bar"><h2>Productos</h2><button class="btn p" data-act="newProd">Nuevo producto</button><button class="btn" data-act="imp">Importar Excel</button><button class="btn" data-act="tpl">Plantilla Excel</button><input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></div>
+  <div class="bar"><input type="search" id="f-txt" placeholder="Buscar producto" value="${esc(fTxt)}" style="max-width:320px"><select id="f-prov" style="max-width:280px"><option value="">Todos los proveedores</option>${S.proveedores.map(p=>`<option value="${esc(p.id)}" ${p.id===fProv?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select><span class="meta">${list.length} productos</span></div>`;
+  if(!S.productos.length)return h+`<p class="empty">Aún no hay productos. Agrégalos uno a uno o importa un Excel con columnas: Producto, Unidad, Proveedor, Stock, Multiplo, Seguridad y una columna por local con su consumo semanal (${esc(locs().join(', '))}). Descarga la plantilla para partir.</p>`;
+  h+=`<div class="scroll"><table class="stack"><thead><tr><th>Producto</th><th>Proveedor</th><th class="n">Stock bodega</th><th class="n">Consumo semana</th><th class="n">Alcanza</th><th></th></tr></thead><tbody>
+  ${list.map(p=>{const a=alcanza(p);return `<tr><td><b>${esc(p.nombre)}</b> <span class="meta">${esc(p.unidad||'')}</span></td><td>${esc(prov(p.proveedorId)?.nombre||'Sin proveedor')}</td><td class="n">${fx(num(p.stock))}</td><td class="n">${fx(diario(p)*7)}</td><td class="n ${a<2?'low':''}">${a===Infinity?'—':fx(a)+' días'}</td><td class="n"><button class="btn s" data-act="editProd" data-id="${esc(p.id)}">Editar</button></td></tr>`}).join('')}
+  </tbody></table></div>`;
+  return h;
+}
+function vProveedores(){
+  const ps=[...S.proveedores].sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  let h=`<div class="bar"><h2>Proveedores</h2><button class="btn p" data-act="newProv">Nuevo proveedor</button></div>`;
+  if(!ps.length)return h+`<p class="empty">Agrega tu primer proveedor: nombre, WhatsApp, días en que le pides, hora límite y cuántos días tarda en entregar.</p>`;
+  return h+`<div class="grid">${ps.map(p=>`<div class="card"><h3>${esc(p.nombre)}</h3>
+  <div class="days">${DOW.map(d=>`<span class="chip ${(p.dias||[]).includes(d)?'r':'g'}" style="${(p.dias||[]).includes(d)?'':'opacity:.45'}">${DN[d]}</span>`).join('')}</div>
+  <div class="meta">${p.hora?'Hora límite '+esc(p.hora)+' · ':''}entrega en ${+p.entrega||0} día(s) · ${prodsOf(p.id).length} productos</div>
+  ${p.contacto||p.tel?`<div class="meta">${esc(p.contacto||'')} ${esc(p.tel||'')}</div>`:''}
+  ${p.nota?`<div class="meta">${esc(p.nota)}</div>`:''}
+  <button class="btn" data-act="editProv" data-id="${esc(p.id)}">Editar</button></div>`).join('')}</div>`;
+}
+function vHistorial(){
+  let list=[...S.pedidos].sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  if(fProv)list=list.filter(o=>o.proveedorId===fProv);
+  if(fEst)list=list.filter(o=>o.estado===fEst);
+  let h=`<div class="bar"><h2>Historial de pedidos</h2><button class="btn" data-act="xls" ${list.length?'':'disabled'}>Descargar Excel</button></div>
+  <div class="bar"><select id="f-prov" style="max-width:280px"><option value="">Todos los proveedores</option>${S.proveedores.map(p=>`<option value="${esc(p.id)}" ${p.id===fProv?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select>
+  <select id="f-est" style="max-width:220px"><option value="">Todos los estados</option>${[['pedido','Por recibir'],['recibido','Recibido'],['incompleto','Incompleto']].map(([k,v])=>`<option value="${k}" ${k===fEst?'selected':''}>${v}</option>`).join('')}</select></div>`;
+  if(!list.length)return h+`<p class="empty">Todavía no hay pedidos guardados.</p>`;
+  return h+`<div class="scroll"><table class="stack"><thead><tr><th>Fecha pedido</th><th>Proveedor</th><th>Entrega</th><th class="n">Productos</th><th>Estado</th><th></th></tr></thead><tbody>
+  ${list.map(o=>`<tr><td>${esc(nice(o.fecha))}</td><td>${esc(prov(o.proveedorId)?.nombre||'—')}</td><td>${esc(nice(o.fechaEntrega))}</td><td class="n">${(o.items||[]).filter(i=>num(i.cant)>0).length}</td><td>${o.estado==='pedido'?'<span class="chip b">Por recibir</span>':o.estado==='incompleto'?'<span class="chip r">Incompleto</span>':'<span class="chip g">Recibido</span>'}</td><td class="n"><button class="btn s" data-act="ped" data-id="${esc(o.proveedorId)}" data-f="${o.fecha}">Pedido</button> <button class="btn s" data-act="rec" data-id="${esc(o.id)}">Recepción</button></td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+function vAjustes(){
+  return `<div class="bar"><h2>Ajustes</h2></div>
+  <section><h3>Locales</h3><p class="meta">Uno por línea. Cada producto tiene un consumo semanal por local; el pedido sugerido suma el consumo de todos.</p>
+  <textarea id="locs" rows="8" style="max-width:420px">${esc(locs().join('\n'))}</textarea><div class="bar" style="margin-top:10px"><button class="btn p" data-act="saveLocs">Guardar locales</button></div></section>
+  <section><h3>Cómo se calcula el pedido sugerido</h3><p style="max-width:68ch">Consumo diario = suma del consumo semanal de todos los locales ÷ 7. El stock tiene que durar hasta que llegue este pedido (días de entrega) y hasta que llegue el siguiente (días hasta el próximo día de pedido), más unos días de seguridad. A eso se le resta el stock de bodega y lo que ya viene en camino, y se redondea hacia arriba al múltiplo de compra (caja, saco, bandeja).</p>
+  <p class="meta">Sugerido = consumo diario × (días de entrega + días hasta el próximo pedido + seguridad) − stock − en camino</p></section>
+  <section><h3>Datos</h3><p class="meta">Los datos se guardan en Firebase (cuenta de la empresa) y se actualizan en tiempo real en todos los dispositivos. ${S.proveedores.length} proveedores, ${S.productos.length} productos, ${S.pedidos.length} pedidos.</p></section>`;
+}
+
+/* ---------- diálogos ---------- */
+let dlgOpen='';
+const D=$('dlg');
+function openD(html,kind){D.innerHTML=html;dlgOpen=kind||'x';if(!D.open)D.showModal()}
+function closeD(){dlgOpen='';ped=null;D.close()}
+D.addEventListener('close',()=>{dlgOpen='';ped=null});
+function dHead(t,s){return `<div class="dh"><div><h3>${esc(t)}</h3>${s?`<p>${esc(s)}</p>`:''}</div><button class="x" data-act="close" aria-label="Cerrar">×</button></div>`}
+
+function provForm(p){
+  p=p||{id:'',nombre:'',contacto:'',tel:'',dias:[],hora:'',entrega:1,nota:''};
+  openD(dHead(p.id?'Editar proveedor':'Nuevo proveedor')+`<form id="provF" class="db"><div class="form">
+  <label>Nombre<input id="pn" required value="${esc(p.nombre)}"></label>
+  <label>Contacto<input id="pc" value="${esc(p.contacto)}" placeholder="Nombre de la persona"></label>
+  <label>WhatsApp<input id="pt" inputmode="tel" value="${esc(p.tel)}" placeholder="+56 9 1234 5678"></label>
+  <label>Hora límite para pedir<input id="ph" type="time" value="${esc(p.hora)}"></label>
+  <label>Días que tarda en entregar<input id="pe" type="number" min="0" step="1" value="${+p.entrega||0}"></label></div>
+  <p class="hint">0 = entrega el mismo día, 1 = al día siguiente.</p>
+  <label style="margin-top:12px">Días en que se le pide</label><div class="days">${DOW.map(d=>`<label><input type="checkbox" class="pd" value="${d}" ${(p.dias||[]).includes(d)?'checked':''}>${DN[d]}</label>`).join('')}</div>
+  <label style="margin-top:12px">Nota<textarea id="pno" rows="2">${esc(p.nota)}</textarea></label>
+  <input type="hidden" id="pid" value="${esc(p.id)}"></form>
+  <div class="df">${p.id?'<button class="btn" data-act="delProv" style="margin-right:auto;color:var(--red)">Eliminar</button>':''}<button class="btn" data-act="close">Cancelar</button><button class="btn p" data-act="saveProv">Guardar</button></div>`,'prov');
+}
+function prodForm(p){
+  p=p||{id:'',nombre:'',unidad:'kg',proveedorId:fProv||S.proveedores[0]?.id||'',stock:0,multiplo:1,seguridad:1,consumo:{}};
+  openD(dHead(p.id?'Editar producto':'Nuevo producto')+`<form id="prodF" class="db"><div class="form">
+  <label>Producto<input id="qn" required value="${esc(p.nombre)}"></label>
+  <label>Unidad<input id="qu" value="${esc(p.unidad)}" placeholder="kg, unidad, caja"></label>
+  <label>Proveedor<select id="qp"><option value="">Sin proveedor</option>${S.proveedores.map(x=>`<option value="${esc(x.id)}" ${x.id===p.proveedorId?'selected':''}>${esc(x.nombre)}</option>`).join('')}</select></label>
+  <label>Stock en bodega<input id="qs" type="number" step="any" value="${num(p.stock)}"></label>
+  <label>Múltiplo de compra<input id="qm" type="number" step="any" min="0" value="${num(p.multiplo)||1}"></label>
+  <label>Días de seguridad<input id="qg" type="number" step="any" min="0" value="${p.seguridad===undefined?1:num(p.seguridad)}"></label></div>
+  <p class="hint">Múltiplo: se compra de a cajas o sacos (ej. 10 si viene en cajas de 10 kg). Seguridad: días extra de colchón.</p>
+  <h3 style="font-size:18px;margin:16px 0 8px">Consumo semanal por local <span class="meta" style="font-weight:400">(en ${esc(p.unidad||'unidades')})</span></h3>
+  <div class="form">${locs().map((l,i)=>`<label>${esc(l)}<input type="number" step="any" min="0" class="qc" data-l="${esc(l)}" id="qc${i}" value="${num(p.consumo?.[l])||''}" placeholder="0"></label>`).join('')}</div>
+  <input type="hidden" id="qid" value="${esc(p.id)}"></form>
+  <div class="df">${p.id?'<button class="btn" data-act="delProd" style="margin-right:auto;color:var(--red)">Eliminar</button>':''}<button class="btn" data-act="close">Cancelar</button><button class="btn p" data-act="saveProd">Guardar</button></div>`,'prod');
+}
+function openPed(pid,f){
+  const p=prov(pid);if(!p)return;
+  const o=S.pedidos.find(x=>x.id===pid+'_'+f);
+  ped={pid,f,oid:pid+'_'+f,exists:!!o,cant:{},edited:{}};
+  if(o)for(const it of o.items||[]){ped.cant[it.pid]=num(it.cant);ped.edited[it.pid]=1}
+  dlgOpen='ped';D.innerHTML='';drawPed();if(!D.open)D.showModal();
+}
+function drawPed(){
+  if(!ped)return;const p=prov(ped.pid);if(!p){closeD();return}
+  const pr=prodsOf(p.id),ent=addD(ped.f,+p.entrega||0);
+  const rows=pr.map(x=>{const c=calc(x,p,ped.f,ped.oid);if(!ped.edited[x.id])ped.cant[x.id]=c.sug;return{x,c}});
+  const keep=document.activeElement?.id;
+  D.innerHTML=dHead('Pedido · '+p.nombre,'Se pide el '+nice(ped.f)+' · llega el '+nice(ent)+(p.hora?' · pedir antes de las '+p.hora:''))+
+  `<div class="db">${pr.length?`<div class="scroll"><table class="stack"><thead><tr><th>Producto</th><th class="n">Stock bodega</th><th class="n">Consumo/día</th><th class="n">Sugerido</th><th class="n">Pedir</th></tr></thead><tbody>
+  ${rows.map(({x,c})=>`<tr><td><b>${esc(x.nombre)}</b> <span class="meta">${esc(x.unidad||'')}</span><div class="why">cubre ${fx(c.dias)} días${c.cam?' · '+fx(c.cam)+' en camino':''}</div></td>
+  <td class="n"><input class="num ps" id="ps-${esc(x.id)}" data-id="${esc(x.id)}" type="number" step="any" value="${num(x.stock)}"></td>
+  <td class="n">${fx(c.d)}</td><td class="n"><b style="color:var(--red)">${fx(c.sug)}</b></td>
+  <td class="n"><input class="num pc" id="pc-${esc(x.id)}" data-id="${esc(x.id)}" type="number" step="any" min="0" value="${ped.cant[x.id]??0}"></td></tr>`).join('')}</tbody></table></div>
+  <p class="hint">Corrige el stock de bodega si cambió: el sugerido se recalcula. Puedes cambiar la cantidad a pedir a mano.</p>`:
+  `<p class="empty">Este proveedor no tiene productos asignados. Agrégalos en Productos.</p>`}</div>
+  <div class="df">${ped.exists?'<button class="btn" data-act="delPed" style="margin-right:auto;color:var(--red)">Borrar pedido</button>':''}
+  <button class="btn" data-act="copyPed">Copiar texto</button>${waLink(p)}<button class="btn p" data-act="savePed" ${pr.length?'':'disabled'}>${ped.exists?'Guardar cambios':'Guardar pedido'}</button></div>`;
+  if(keep&&$(keep)){$(keep).focus()}
+}
+function pedText(){
+  const p=prov(ped.pid),pr=prodsOf(p.id).filter(x=>num(ped.cant[x.id])>0);
+  return `Hola${p.contacto?' '+p.contacto:''}, pedido de Grupo Mil Sabores para entregar el ${nice(addD(ped.f,+p.entrega||0))}:\n`+pr.map(x=>`- ${x.nombre}: ${fx(num(ped.cant[x.id]))} ${x.unidad||''}`.trim()).join('\n')+'\nGracias.';
+}
+function waLink(p){const t=String(p.tel||'').replace(/\D/g,'');if(t.length<8)return '';return `<a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" id="wa" target="_blank" rel="noopener" href="https://wa.me/${t}?text=${encodeURIComponent(pedText())}">Enviar por WhatsApp</a>`}
+function openRec(id){
+  const o=S.pedidos.find(x=>x.id===id);if(!o)return;const p=prov(o.proveedorId);
+  const its=(o.items||[]).filter(i=>num(i.cant)>0),done=o.estado!=='pedido';
+  openD(dHead('Recepción · '+(p?.nombre||''),'Pedido el '+nice(o.fecha)+' · entrega '+nice(o.fechaEntrega))+
+  `<div class="db"><div class="scroll"><table class="stack"><thead><tr><th>Producto</th><th class="n">Pedido</th><th class="n">Llegó</th></tr></thead><tbody>
+  ${its.map((it,i)=>`<tr><td>${esc(it.nombre)} <span class="meta">${esc(it.unidad||'')}</span></td><td class="n">${fx(num(it.cant))}</td><td class="n"><input class="num rc" id="rc${i}" data-i="${i}" type="number" step="any" min="0" value="${it.rec??num(it.cant)}" ${done?'disabled':''}></td></tr>`).join('')}
+  </tbody></table></div>${done?`<p class="hint">Recibido el ${esc(o.fechaRec?nice(o.fechaRec):'')}.</p>`:`<label class="inl" style="margin-top:14px"><input type="checkbox" id="addStock" checked> Sumar lo que llegó al stock de bodega</label>`}</div>
+  <div class="df"><button class="btn" data-act="close">Cerrar</button>${done?'':`<button class="btn b" data-act="saveRec" data-id="${esc(o.id)}">Confirmar recepción</button>`}</div>`,'rec');
+}
+
+/* ---------- acciones ---------- */
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('[data-tab],[data-act]');if(!t)return;
+  if(t.dataset.tab){tab=t.dataset.tab;if(D.open)closeD();location.hash=tab;render();scrollTo(0,0);return}
+  const a=t.dataset.act,id=t.dataset.id;
+  if(a==='close')closeD();
+  else if(a==='day'){F=addD(F,+t.dataset.n);render()}
+  else if(a==='today'){F=today();render()}
+  else if(a==='newProv')provForm();
+  else if(a==='editProv')provForm(prov(id));
+  else if(a==='saveProv'){
+    const n=$('pn').value.trim();if(!n){$('pn').focus();return}
+    const o={id:$('pid').value||uid(),nombre:n,contacto:$('pc').value.trim(),tel:$('pt').value.trim(),hora:$('ph').value,entrega:Math.max(0,Math.round(num($('pe').value))),dias:[...document.querySelectorAll('.pd:checked')].map(x=>+x.value),nota:$('pno').value.trim()};
+    closeD();await put('proveedores',o);toast('Proveedor guardado');
+  }
+  else if(a==='delProv'){
+    const pid=$('pid').value,n=prodsOf(pid).length;
+    if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent=n?`¿Eliminar? Quedan ${n} productos sin proveedor`:'¿Seguro? Toca otra vez';return}
+    closeD();await del('proveedores',pid);toast('Proveedor eliminado');
+  }
+  else if(a==='newProd')prodForm();
+  else if(a==='editProd')prodForm(S.productos.find(x=>x.id===id));
+  else if(a==='saveProd'){
+    const n=$('qn').value.trim();if(!n){$('qn').focus();return}
+    const c={};document.querySelectorAll('.qc').forEach(i=>{const v=num(i.value);if(v)c[i.dataset.l]=v});
+    const old=S.productos.find(x=>x.id===$('qid').value)||{};
+    const o={...old,id:$('qid').value||uid(),nombre:n,unidad:$('qu').value.trim(),proveedorId:$('qp').value,stock:num($('qs').value),multiplo:num($('qm').value)||1,seguridad:num($('qg').value),consumo:c};
+    closeD();await put('productos',o);toast('Producto guardado');
+  }
+  else if(a==='delProd'){
+    if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='¿Seguro? Toca otra vez';return}
+    const qid=$('qid').value;closeD();await del('productos',qid);toast('Producto eliminado');
+  }
+  else if(a==='ped')openPed(id,t.dataset.f);
+  else if(a==='savePed'){
+    const p=prov(ped.pid);
+    const items=prodsOf(p.id).map(x=>({pid:x.id,nombre:x.nombre,unidad:x.unidad||'',sug:calc(x,p,ped.f,ped.oid).sug,cant:num(ped.cant[x.id])}));
+    const old=S.pedidos.find(x=>x.id===ped.oid);
+    const o={...(old||{}),id:ped.oid,proveedorId:p.id,fecha:ped.f,fechaEntrega:addD(ped.f,+p.entrega||0),items,estado:old?.estado||'pedido',creado:old?.creado||new Date().toISOString(),editado:new Date().toISOString()};
+    closeD();await put('pedidos',o);toast('Pedido guardado');
+  }
+  else if(a==='delPed'){
+    if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='¿Seguro? Toca otra vez';return}
+    const oid=ped.oid;closeD();await del('pedidos',oid);toast('Pedido borrado');
+  }
+  else if(a==='copyPed'){try{await navigator.clipboard.writeText(pedText());toast('Texto copiado')}catch(err){toast('No se pudo copiar')}}
+  else if(a==='rec')openRec(id);
+  else if(a==='saveRec'){
+    const o=S.pedidos.find(x=>x.id===id);if(!o)return;
+    const its=(o.items||[]).filter(i=>num(i.cant)>0),add=$('addStock')?.checked;
+    const rec={};document.querySelectorAll('.rc').forEach(i=>rec[+i.dataset.i]=num(i.value));
+    let inc=false;its.forEach((it,i)=>{if(rec[i]<num(it.cant))inc=true});
+    const items=(o.items||[]).map(it=>{const k=its.indexOf(it);return k>=0?{...it,rec:rec[k]}:it});
+    closeD();
+    await put('pedidos',{...o,items,estado:inc?'incompleto':'recibido',fechaRec:today()});
+    if(add)for(const[k,it]of its.entries()){const pr=S.productos.find(x=>x.id===it.pid);if(pr&&rec[k])await put('productos',{...pr,stock:num(pr.stock)+rec[k]})}
+    toast(inc?'Recepción guardada: llegó incompleto':'Recepción guardada');
+  }
+  else if(a==='saveLocs'){const l=$('locs').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!l.length)return;await putCfg({locales:l});toast('Locales guardados')}
+  else if(a==='imp')$('file').click();
+  else if(a==='tpl')dlTemplate();
+  else if(a==='xls')exportXls();
+});
+document.addEventListener('submit',e=>e.preventDefault());
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='f-txt'){fTxt=t.value;render()}
+  else if(t.classList.contains('pc')&&ped){ped.cant[t.dataset.id]=num(t.value);ped.edited[t.dataset.id]=1;const w=$('wa');if(w)w.href=w.href.split('?')[0]+'?text='+encodeURIComponent(pedText())}
+});
+document.addEventListener('change',async e=>{
+  const t=e.target;
+  if(t.id==='f-fecha'&&t.value){F=t.value;render()}
+  else if(t.id==='f-prov'){fProv=t.value;render()}
+  else if(t.id==='f-est'){fEst=t.value;render()}
+  else if(t.classList.contains('ps')&&ped){const pr=S.productos.find(x=>x.id===t.dataset.id);if(pr){const o={...pr,stock:num(t.value)};if(!db){Object.assign(pr,o)}await put('productos',o);drawPed()}}
+  else if(t.id==='file'&&t.files[0]){await importXls(t.files[0]);t.value=''}
+});
+
+/* ---------- Excel ---------- */
+function loadX(){return window.XLSX?Promise.resolve(window.XLSX):new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>ok(window.XLSX);s.onerror=()=>ko(new Error('No se pudo cargar el lector de Excel'));document.head.appendChild(s)})}
+async function saveFile(name,wb){
+  const X=await loadX(),buf=X.write(wb,{bookType:'xlsx',type:'array'});
+  const u=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)
+}
+async function dlTemplate(){
+  try{const X=await loadX();const head=['Producto','Unidad','Proveedor','Stock','Multiplo','Seguridad',...locs()];
+  const rows=S.productos.length?S.productos.map(p=>[p.nombre,p.unidad||'',prov(p.proveedorId)?.nombre||'',num(p.stock),num(p.multiplo)||1,p.seguridad??1,...locs().map(l=>num(p.consumo?.[l]))]):[['Tomate','kg','Verdulería ejemplo',10,1,1,...locs().map(()=>0)]];
+  const wb=X.utils.book_new();X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([head,...rows]),'Productos');await saveFile('productos-cronograma.xlsx',wb)}catch(err){toast(err.message)}
+}
+async function exportXls(){
+  try{const X=await loadX();const rows=[];
+  for(const o of [...S.pedidos].sort((a,b)=>b.fecha.localeCompare(a.fecha)))for(const it of o.items||[])if(num(it.cant)>0)rows.push({'Fecha pedido':o.fecha,'Fecha entrega':o.fechaEntrega,Proveedor:prov(o.proveedorId)?.nombre||'',Producto:it.nombre,Unidad:it.unidad,Sugerido:num(it.sug),Pedido:num(it.cant),Recibido:it.rec??'',Estado:o.estado});
+  const wb=X.utils.book_new();X.utils.book_append_sheet(wb,X.utils.json_to_sheet(rows),'Pedidos');await saveFile('pedidos-'+today()+'.xlsx',wb)}catch(err){toast(err.message)}
+}
+async function importXls(file){
+  try{
+    const X=await loadX(),wb=X.read(await file.arrayBuffer()),rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+    if(!rows.length){toast('El archivo está vacío');return}
+    const L=locs(),provs=[...S.proveedores];let np=0,nn=0,nu=0;
+    for(const r of rows){
+      const k={};for(const key in r)k[norm(key)]=r[key];
+      const nombre=String(k['producto']??k['nombre']??'').trim();if(!nombre)continue;
+      let pid='';const pn=String(k['proveedor']??'').trim();
+      if(pn){let p=provs.find(x=>norm(x.nombre)===norm(pn));if(!p){p={id:uid(),nombre:pn,contacto:'',tel:'',hora:'',entrega:1,dias:[],nota:''};provs.push(p);await put('proveedores',p);np++}pid=p.id}
+      const cons={};for(const l of L){const v=num(k[norm(l)]);if(v)cons[l]=v}
+      const old=S.productos.find(x=>norm(x.nombre)===norm(nombre));
+      const o={...(old||{}),id:old?.id||uid(),nombre:old?.nombre||nombre,unidad:String(k['unidad']??old?.unidad??'').trim(),proveedorId:pid||old?.proveedorId||'',stock:k['stock']!==''&&k['stock']!==undefined?num(k['stock']):num(old?.stock),multiplo:num(k['multiplo']??k['empaque'])||num(old?.multiplo)||1,seguridad:k['seguridad']!==''&&k['seguridad']!==undefined?num(k['seguridad']):(old?.seguridad??1),consumo:Object.keys(cons).length?cons:(old?.consumo||{})};
+      await put('productos',o);old?nu++:nn++;
+    }
+    toast(`Importado: ${nn} nuevos, ${nu} actualizados${np?', '+np+' proveedores nuevos':''}`);
+  }catch(err){toast('No se pudo leer el archivo: '+(err.message||err))}
+}
+
+/* ---------- inicio ---------- */
+function start(d){
+  const h=location.hash.slice(1);if(TABS.some(x=>x[0]===h))tab=h;else if(d?.tab)tab=d.tab;
+  if(d?.F)F=d.F;render();boot();
+}
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TABS.some(x=>x[0]===h)&&h!==tab){tab=h;render()}});
+start({});
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
