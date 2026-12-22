@@ -80,6 +80,27 @@ label{display:block;font-size:14px;font-weight:500;margin:10px 0 4px}
 <section class="wrap kpis" id="kpis" aria-label="Resumen del mes"></section>
 
 <style>
+#plan{padding-bottom:18px}
+#plan[hidden]{display:none}
+.phd{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+.phd h2{margin:0}
+.pmsg{margin:8px 0 14px;font-size:17px}
+.p2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pb{background:var(--bg);border-radius:10px;padding:14px 16px}
+.pb span,.pb small{display:block;font-size:14px;color:var(--mut)}
+.pb b{display:block;font-size:clamp(19px,5.2vw,30px);line-height:1.2;margin:2px 0}
+#plan h3{font-size:17px;margin:20px 0 4px}
+.dch{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin-top:10px}
+.dch button{text-align:start;padding:8px 12px;font-size:14px;line-height:1.4;font-weight:400}
+.dch b{display:block;font-size:15px}
+.dch button[aria-pressed=true]{background:var(--bg);color:var(--mut);border-style:dashed}
+.lk{min-height:44px;padding:0 4px;border:0;background:none;color:var(--act);text-decoration:underline}
+#plan tbody tr{cursor:default}#plan tbody tr:hover{background:none}
+@media(max-width:600px){.p2{gap:8px}.pb{padding:12px}#plan td{white-space:normal}}
+</style>
+<section class="wrap" id="plan" aria-label="Meta de fin de mes" hidden></section>
+
+<style>
 .main{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:16px;align-items:start}
 @media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:4px}
@@ -156,7 +177,8 @@ td .d{display:block;font-size:12px;color:var(--mut)}
 </style>
 <section class="wrap tools">
   <div class="card"><h2>Meta de costo</h2><p class="mut" style="margin:0">Porcentaje máximo de compras sobre ventas. Bajo la meta se ve verde; hasta 5 puntos sobre ella, ámbar; más arriba, rojo.</p>
-    <div class="row"><input id="meta" inputmode="decimal" style="width:7em" aria-label="Meta de costo en porcentaje"><span style="align-self:center">%</span></div></div>
+    <div class="row"><input id="meta" inputmode="decimal" style="width:7em" aria-label="Meta de costo en porcentaje"><span style="align-self:center">%</span></div>
+    <label for="metaV" id="metaVL">Meta de ventas del mes (opcional)</label><input id="metaV" inputmode="numeric" placeholder="$ 0"><p class="hint">Si la dejas vacía, se calcula con tu ritmo de ventas de las últimas 4 semanas.</p></div>
   <div class="card"><h2>Excel</h2><p class="mut" style="margin:0">Descarga el mes con las compras y ventas de cada día, o carga un respaldo.</p>
     <div class="row"><button id="xls">Descargar mes en Excel</button></div>
     <label for="bak">Importar respaldo (.json)</label><input id="bak" type="file" accept=".json,application/json"></div>
@@ -202,7 +224,7 @@ const today=()=>iso(new Date());
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const DN=['dom','lun','mar','mié','jue','vie','sáb'];
 const LOCS=[['arg','Argentina'],['jap','Japonés'],['tan','Tanta']];
-const S={days:{},meta:40,month:today().slice(0,7),tab:'c',edit:null};
+const S={days:{},meta:40,mv:{},cer:{},month:today().slice(0,7),tab:'c',edit:null};
 let F=null,auth=null,fs=null,U=null,unsub=[],tt;
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',3500)}
 const dayC=d=>!d?0:d.compra!=null?(+d.compra||0):(d.compras||[]).reduce((a,x)=>a+(+x.monto||0),0);
@@ -214,6 +236,46 @@ function weeksOf(m){const[y,mm]=m.split('-').map(Number),first=new Date(y,mm-1,1
 const mAdd=(m,k)=>{const[y,mm]=m.split('-').map(Number),d=new Date(y,mm-1+k,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
 const mName=m=>{const t=pd(m+'-01').toLocaleDateString('es-CL',{month:'long',year:'numeric'});return t[0].toUpperCase()+t.slice(1)};
 
+/* ---------- meta de fin de mes ---------- */
+// Promedio por día de la semana en los 28 días anteriores a hoy.
+function ritmo(){const t=pd(today()),v=[...Array(7)].map(()=>[]),c=[...Array(7)].map(()=>[]);
+  for(let i=1;i<=28;i++){const x=new Date(t);x.setDate(t.getDate()-i);const d=S.days[iso(x)],k=x.getDay();if(dayV(d))v[k].push(dayV(d));if(d)c[k].push(dayC(d))}
+  const av=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0,n=v.flat().length;
+  // Con poca historia, un día de la semana sin ventas usa el promedio general; con historia, se toma como día sin abrir.
+  return{n,v:v.map(a=>a.length||n>=14?av(a):av(v.flat())),c:c.map(a=>a.length||n>=14?av(a):av(c.flat()))}}
+function plan(m,C,V){const R=ritmo(),h=today(),cer=S.cer[m]||[],k=S.meta/100,[y,mm]=m.split('-').map(Number),n=new Date(y,mm,0).getDate();
+  const all=[...Array(n)].map((_,i)=>m+'-'+pad(i+1));
+  const rest=all.filter(x=>x>=h&&!dayV(S.days[x])).map(x=>{const g=pd(x).getDay(),off=cer.includes(x);return{x,off,v:off?0:R.v[g],c:off?0:Math.max(0,R.c[g]-dayC(S.days[x]))}});
+  const falta=all.filter(x=>x<h&&!dayV(S.days[x])&&(R.v[pd(x).getDay()]>0||dayC(S.days[x])>0));
+  const sum=f=>rest.reduce((a,d)=>a+d[f],0),pv=sum('v'),pc=sum('c'),mv=S.mv[m]||0,conMeta=mv>V;
+  const ab=rest.filter(d=>!d.off&&(pv?d.v>0:true)),vr=ab.length?(conMeta?mv-V:pv):0;
+  rest.forEach(d=>{d.w=ab.includes(d)?(pv?d.v/pv:1/ab.length):0});
+  return{R,rest,falta,nd:ab.length,pv,pc,vr,mv,conMeta,k,cmax:k*(V+vr)-C,vmin:Math.max(0,(C+pc)/k-V),fin:(C+pc)/(V+pv)}}
+function renderPlan(m,C,V){const el=$('plan'),h=today().slice(0,7),mt=S.meta.toLocaleString('es-CL')+' %';
+  el.hidden=m>h||(!C&&!V&&m<h);if(el.hidden)return;
+  const head=t=>`<div class="phd"><h2>${t}</h2><button class="lk" type="button" data-metas>Cambiar metas</button></div>`;
+  if(m<h){const ok=C<=V*S.meta/100;
+    el.innerHTML=`<div class="card">${head('Cómo cerró el mes')}<p class="pmsg" style="margin-bottom:0">${ok?`<b class="g">Meta cumplida.</b> Compraste ${$f(V*S.meta/100-C)} menos que el máximo para el ${mt}.`:`<b class="o">Meta no cumplida.</b> Para el ${mt} había que comprar ${$f(C-V*S.meta/100)} menos o vender ${$f(C/(S.meta/100)-V)} más.`}</p></div>`;return}
+  const p=plan(m,C,V),av=p.falta.length?`<p class="hint w">Sin venta anotada: ${p.falta.map(x=>`<button class="lk" type="button" data-day="${x}">${DN[pd(x).getDay()]} ${pd(x).getDate()}</button>`).join(' ')}. Si esos días hubo ventas, anótalas para que el cálculo sea correcto.</p>`:'';
+  const chips=p.rest.length?`<h3>Meta por día</h3><p class="mut" style="margin:0">Comprar es el máximo. Toca un día si no van a abrir y se reparte entre los demás.</p><div class="dch">${p.rest.map(d=>`<button type="button" data-cer="${d.x}" aria-pressed="${d.off}"><b>${DN[pd(d.x).getDay()]} ${pd(d.x).getDate()}</b>${d.off?'No se abre':d.w?`Vender ${sh(p.vr*d.w)}<br>Comprar ${p.cmax>0?sh(p.cmax*d.w):'0'}`:'Sin ventas habituales'}</button>`).join('')}</div>`:'';
+  const title=head('Para llegar a la meta del '+mt);
+  if(!p.nd){el.innerHTML=`<div class="card">${title}<p class="pmsg">No quedan días de venta este mes. ${V?`El mes va en <b class="${lvl(C/V)}">${pct(C/V)}</b>.`:''}</p>${av}${chips}</div>`;return}
+  if(!p.vr){el.innerHTML=`<div class="card">${title}<p class="pmsg">Aún no hay ventas en las últimas 4 semanas para calcular tu ritmo. Registra días o escribe una meta de ventas.</p></div>`;return}
+  const nd=p.nd,dd=nd===1?'queda 1 día':`quedan ${nd} días`,ok=p.cmax>=p.pc;
+  const msg=p.cmax<=0?`<b class="o">La meta ya no alcanza con esa venta.</b> Aun sin comprar nada más, el mes cerraría en ${pct(C/(V+p.vr))}. Comprar lo mínimo acerca el resultado.`
+    :ok?`<b class="g">Vas bien.</b> Si vendes lo indicado, tus compras habituales caben en la meta.`
+    :`<b class="w">Hay que comprar menos.</b> Al ritmo de siempre comprarías ${$f(p.pc)}, y el máximo es ${$f(p.cmax)}.`;
+  const cm=Math.max(0,p.cmax);
+  const esc4=p.pc>0?`<h3>Con cuánto cerraría el mes</h3><div class="scroll"><table><thead><tr><th>Si compras</th><th>Por día</th><th>Cierre</th></tr></thead><tbody>${[['Lo de siempre',1],['10 % menos',.9],['25 % menos',.75],['La mitad',.5]].map(([t,f])=>{const q=(C+p.pc*f)/(V+p.vr);return`<tr><td>${t}</td><td>${$f(p.pc*f/nd)}</td><td class="${lvl(q)}"><b>${pct(q)}</b></td></tr>`}).join('')}</tbody></table></div><p class="hint">Vendiendo ${$f(p.vr)} de aquí a fin de mes. Con tus compras de siempre, para llegar al ${mt} habría que vender ${$f(p.vmin)} (${$f(p.vmin/nd)} por día).</p>`:'';
+  el.innerHTML=`<div class="card">${title}<p class="pmsg">${msg}</p>
+    <div class="p2"><div class="pb"><span>Falta vender</span><b>${$f(p.vr)}</b><small>${$f(p.vr/nd)} por día</small></div>
+    <div class="pb"><span>Puedes comprar hasta</span><b class="${p.cmax<=0?'o':''}">${$f(cm)}</b><small>${$f(cm/nd)} por día</small></div></div>
+    <p class="hint">${dd[0].toUpperCase()+dd.slice(1)} de venta, contando hoy si aún no anotas su venta. ${p.conMeta?`Según tu meta de ventas de ${$f(p.mv)}.`:p.mv?`Ya pasaste tu meta de ventas de ${$f(p.mv)}; se usa tu ritmo de las últimas 4 semanas.`:'Venta según tu ritmo de las últimas 4 semanas.'}</p>${av}${chips}${esc4}</div>`}
+const saveCfg=o=>{if(U)F.setDoc(F.doc(fs,'users',U.uid,'costos_cfg','main'),o,{merge:true}).catch(er=>toast('No se pudo guardar ('+er.code+')'))};
+$('plan').addEventListener('click',e=>{const b=e.target.closest('[data-cer]');
+  if(b){const x=b.dataset.cer,m=x.slice(0,7),a=S.cer[m]||[];S.cer[m]=a.includes(x)?a.filter(q=>q!==x):[...a,x];saveCfg({cerrados:{[m]:S.cer[m]}});render();document.querySelector(`[data-cer="${x}"]`)?.focus();return}
+  if(e.target.closest('[data-metas]')){$('meta').scrollIntoView({block:'center'});$('meta').focus({preventScroll:true})}});
+
 function render(){
   const m=S.month,dm=Object.values(S.days).filter(d=>d.date.slice(0,7)===m),pm=Object.values(S.days).filter(d=>d.date.slice(0,7)===mAdd(m,-1));
   $('mlab').textContent=mName(m);
@@ -223,6 +285,9 @@ function render(){
   <div class="kpi"><span>Compras del mes</span><b>${$f(C)}</b><small>${dm.filter(d=>dayC(d)>0).length} días con compras</small></div>
   <div class="kpi big"><span>Costo (compras ÷ ventas)</span><b class="${lvl(P)}">${pct(P)}</b><small>Meta ${S.meta.toLocaleString('es-CL')} %${isFinite(pP)?' · mes anterior '+pct(pP):''}</small></div>
   <div class="kpi"><span>Ventas − compras</span><b>${$f(V-C)}</b><small>${V?'Queda el '+pct(1-P)+' de lo vendido':'Sin ventas aún'}</small></div>`;
+
+  renderPlan(m,C,V);
+  $('metaVL').textContent='Meta de ventas de '+mName(m).toLowerCase()+' (opcional)';if(document.activeElement!==$('metaV'))$('metaV').value=fmtIn(S.mv[m]);
 
   // semanas
   const W=weeksOf(m),cw=W.findIndex(w=>w.includes(today()));
@@ -277,7 +342,9 @@ $('dlg').addEventListener('click',e=>{if(e.target.id==='dlg')$('dlg').hidden=tru
 addEventListener('keydown',e=>{if(e.key==='Escape')$('dlg').hidden=true});
 document.body.addEventListener('click',e=>{const r=e.target.closest('[data-day]');if(r&&!e.target.closest('#dlg'))openDay(r.dataset.day)});
 $('prev').onclick=()=>{S.month=mAdd(S.month,-1);render()};$('next').onclick=()=>{S.month=mAdd(S.month,1);render()};
-$('meta').addEventListener('change',e=>{const v=parseFloat(String(e.target.value).replace(',','.'));if(v>0&&v<100){S.meta=v;if(U)F.setDoc(F.doc(fs,'users',U.uid,'costos_cfg','main'),{meta:v}).catch(()=>{});render()}else e.target.value=S.meta});
+$('meta').addEventListener('change',e=>{const v=parseFloat(String(e.target.value).replace(',','.'));if(v>0&&v<100){S.meta=v;saveCfg({meta:v});render()}else e.target.value=S.meta});
+$('metaV').addEventListener('input',e=>{e.target.value=fmtIn(pint(e.target.value))});
+$('metaV').addEventListener('change',e=>{const v=pint(e.target.value);S.mv[S.month]=v;saveCfg({metaVentas:{[S.month]:v}});render()});
 
 /* ---------- Firebase ---------- */
 function saveDay(d){if(!U)return;d.upd=Date.now();delete d.compras;const empty=!dayC(d)&&!dayV(d);
@@ -291,12 +358,12 @@ function showLogin(on,t){$('login').hidden=!on;if(t!==undefined)$('lIntro').text
   const app=ap.initializeApp(FB);
   try{fs=st.initializeFirestore(app,{localCache:st.persistentLocalCache({tabManager:st.persistentMultipleTabManager()})})}catch(e){fs=st.getFirestore(app)}
   auth=au.getAuth(app);F={...au,...st};
-  au.onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];U=u;S.days={};
+  au.onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];U=u;S.days={};S.mv={};S.cer={};
     if(!u){showLogin(true,'Entra con tu correo. Es la misma cuenta de tus otras apps.');render();return}
     showLogin(false);$('who').textContent=u.email;
     unsub.push(st.onSnapshot(st.collection(fs,'users',u.uid,'costos'),{includeMetadataChanges:true},s=>{const o={};s.docs.forEach(d=>{o[d.id]={...d.data(),date:d.id}});S.days=o;if(!dirty)fillV();
       $('net').textContent=!navigator.onLine||s.metadata.fromCache?'Sin conexión: se sube al reconectar.':s.metadata.hasPendingWrites?'Guardando…':'Sincronizado en tiempo real.';if($('dlg').hidden)render()},e=>toast('No se pudieron leer los datos ('+e.code+')')));
-    unsub.push(st.onSnapshot(st.doc(fs,'users',u.uid,'costos_cfg','main'),s=>{if(s.exists()&&s.data().meta)S.meta=s.data().meta;render()},()=>{}));
+    unsub.push(st.onSnapshot(st.doc(fs,'users',u.uid,'costos_cfg','main'),s=>{const c=s.exists()?s.data():{};if(c.meta)S.meta=c.meta;S.mv={...c.metaVentas};S.cer={...c.cerrados};render()},()=>{}));
   });
 }catch(e){showLogin(true,'No se pudo cargar. Revisa tu conexión a internet y vuelve a abrir la app.')}})();
 const LE={'auth/invalid-credential':'Correo o contraseña incorrectos.','auth/invalid-email':'El correo no es válido.','auth/network-request-failed':'Sin conexión a internet.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.'};
