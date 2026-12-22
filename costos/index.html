@@ -95,8 +95,12 @@ label{display:block;font-size:14px;font-weight:500;margin:10px 0 4px}
 .dch b{display:block;font-size:15px}
 .dch button[aria-pressed=true]{background:var(--bg);color:var(--mut);border-style:dashed}
 .lk{min-height:44px;padding:0 4px;border:0;background:none;color:var(--act);text-decoration:underline}
-#plan tbody tr{cursor:default}#plan tbody tr:hover{background:none}
-@media(max-width:600px){.p2{gap:8px}.pb{padding:12px}#plan td{white-space:normal}}
+.pls{display:grid;gap:8px;margin-top:10px}
+.pls button{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:start;padding:10px 14px;font-weight:400}
+.pls button[aria-pressed=true]{border-color:var(--act);box-shadow:inset 0 0 0 1px var(--act);background:var(--acs)}
+.pls b{font-weight:600}.pls small{display:block;font-size:14px;color:var(--mut)}.pls strong{flex:none;font-size:20px;white-space:nowrap}
+.pls em{font-style:normal;font-size:13px;color:var(--act);font-weight:600;margin-left:6px}
+@media(max-width:600px){.p2{gap:8px}.pb{padding:12px}}
 </style>
 <section class="wrap" id="plan" aria-label="Meta de fin de mes" hidden></section>
 
@@ -224,7 +228,7 @@ const today=()=>iso(new Date());
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const DN=['dom','lun','mar','mié','jue','vie','sáb'];
 const LOCS=[['arg','Argentina'],['jap','Japonés'],['tan','Tanta']];
-const S={days:{},meta:40,mv:{},cer:{},month:today().slice(0,7),tab:'c',edit:null};
+const S={days:{},meta:40,mv:{},cer:{},pl:{},month:today().slice(0,7),tab:'c',edit:null};
 let F=null,auth=null,fs=null,U=null,unsub=[],tt;
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',3500)}
 const dayC=d=>!d?0:d.compra!=null?(+d.compra||0):(d.compras||[]).reduce((a,x)=>a+(+x.monto||0),0);
@@ -256,24 +260,32 @@ function renderPlan(m,C,V){const el=$('plan'),h=today().slice(0,7),mt=S.meta.toL
   const head=t=>`<div class="phd"><h2>${t}</h2><button class="lk" type="button" data-metas>Cambiar metas</button></div>`;
   if(m<h){const ok=C<=V*S.meta/100;
     el.innerHTML=`<div class="card">${head('Cómo cerró el mes')}<p class="pmsg" style="margin-bottom:0">${ok?`<b class="g">Meta cumplida.</b> Compraste ${$f(V*S.meta/100-C)} menos que el máximo para el ${mt}.`:`<b class="o">Meta no cumplida.</b> Para el ${mt} había que comprar ${$f(C-V*S.meta/100)} menos o vender ${$f(C/(S.meta/100)-V)} más.`}</p></div>`;return}
-  const p=plan(m,C,V),av=p.falta.length?`<p class="hint w">Sin venta anotada: ${p.falta.map(x=>`<button class="lk" type="button" data-day="${x}">${DN[pd(x).getDay()]} ${pd(x).getDate()}</button>`).join(' ')}. Si esos días hubo ventas, anótalas para que el cálculo sea correcto.</p>`:'';
-  const chips=p.rest.length?`<h3>Meta por día</h3><p class="mut" style="margin:0">Comprar es el máximo. Toca un día si no van a abrir y se reparte entre los demás.</p><div class="dch">${p.rest.map(d=>`<button type="button" data-cer="${d.x}" aria-pressed="${d.off}"><b>${DN[pd(d.x).getDay()]} ${pd(d.x).getDate()}</b>${d.off?'No se abre':d.w?`Vender ${sh(p.vr*d.w)}<br>Comprar ${p.cmax>0?sh(p.cmax*d.w):'0'}`:'Sin ventas habituales'}</button>`).join('')}</div>`:'';
+  const p=plan(m,C,V);let av=p.falta.length?`<p class="hint w">Sin venta anotada: ${p.falta.map(x=>`<button class="lk" type="button" data-day="${x}">${DN[pd(x).getDay()]} ${pd(x).getDate()}</button>`).join(' ')}. Si esos días hubo ventas, anótalas para que el cálculo sea correcto.</p>`:'';
+  const fut=Object.keys(S.days).filter(x=>x.slice(0,7)===m&&x>today()&&dayV(S.days[x])).sort();
+  if(fut.length)av+=`<p class="hint w">Venta anotada con fecha futura: ${fut.map(x=>`<button class="lk" type="button" data-day="${x}">${DN[pd(x).getDay()]} ${pd(x).getDate()}</button>`).join(' ')}. Tócala para revisar si es un error.</p>`;
+  const mkChips=q=>p.rest.length?`<h3>Meta por día</h3><p class="mut" style="margin:0">Toca un día si no van a abrir y se reparte entre los demás.</p><div class="dch">${p.rest.map(d=>`<button type="button" data-cer="${d.x}" aria-pressed="${d.off}"><b>${DN[pd(d.x).getDay()]} ${pd(d.x).getDate()}</b>${d.off?'No se abre':d.w?`Vender ${sh(p.vr*d.w)}<br>Comprar ${sh(q*d.w)}`:'Sin ventas habituales'}</button>`).join('')}</div>`:'';
   const title=head('Para llegar a la meta del '+mt);
-  if(!p.nd){el.innerHTML=`<div class="card">${title}<p class="pmsg">No quedan días de venta este mes. ${V?`El mes va en <b class="${lvl(C/V)}">${pct(C/V)}</b>.`:''}</p>${av}${chips}</div>`;return}
+  if(!p.nd){el.innerHTML=`<div class="card">${title}<p class="pmsg">No quedan días de venta este mes. ${V?`El mes va en <b class="${lvl(C/V)}">${pct(C/V)}</b>.`:''}</p>${av}${mkChips(0)}</div>`;return}
   if(!p.vr){el.innerHTML=`<div class="card">${title}<p class="pmsg">Aún no hay ventas en las últimas 4 semanas para calcular tu ritmo. Registra días o escribe una meta de ventas.</p></div>`;return}
   const nd=p.nd,dd=nd===1?'queda 1 día':`quedan ${nd} días`,ok=p.cmax>=p.pc;
   const msg=p.cmax<=0?`<b class="o">La meta ya no alcanza con esa venta.</b> Aun sin comprar nada más, el mes cerraría en ${pct(C/(V+p.vr))}. Comprar lo mínimo acerca el resultado.`
     :ok?`<b class="g">Vas bien.</b> Si vendes lo indicado, tus compras habituales caben en la meta.`
     :`<b class="w">Hay que comprar menos.</b> Al ritmo de siempre comprarías ${$f(p.pc)}, y el máximo es ${$f(p.cmax)}.`;
-  const cm=Math.max(0,p.cmax);
-  const esc4=p.pc>0?`<h3>Con cuánto cerraría el mes</h3><div class="scroll"><table><thead><tr><th>Si compras</th><th>Por día</th><th>Cierre</th></tr></thead><tbody>${[['Lo de siempre',1],['10 % menos',.9],['25 % menos',.75],['La mitad',.5]].map(([t,f])=>{const q=(C+p.pc*f)/(V+p.vr);return`<tr><td>${t}</td><td>${$f(p.pc*f/nd)}</td><td class="${lvl(q)}"><b>${pct(q)}</b></td></tr>`}).join('')}</tbody></table></div><p class="hint">Vendiendo ${$f(p.vr)} de aquí a fin de mes. Con tus compras de siempre, para llegar al ${mt} habría que vender ${$f(p.vmin)} (${$f(p.vmin/nd)} por día).</p>`:'';
+  const cm=Math.max(0,p.cmax),fm=p.pc>0?cm/p.pc:1;
+  // Planes de compra: el elegido manda en las metas por día. Se sugiere la mitad si la meta exige bajar más que eso.
+  const PL=[['siempre','Lo de siempre',p.pc],['m10','10 % menos',p.pc*.9],['m25','25 % menos',p.pc*.75],['m50','La mitad',p.pc*.5],['meta',cm?'Justo para la meta':'Sin comprar más',cm]];
+  const sel=(p.pc>0&&PL.find(x=>x[0]===S.pl[m]))||PL[4],q=sel[2],cie=(C+q)/(V+p.vr),esM=sel[0]==='meta',sug=ok?'':fm<.5?'m50':'meta';
+  const chips=mkChips(q);
+  const esc4=p.pc>0?`<h3>Elige tu plan de compras</h3><p class="mut" style="margin:0">Toca uno y las metas por día se ajustan.</p><div class="pls">${PL.map(([id,t,x])=>{const z=(C+x)/(V+p.vr);return`<button type="button" data-plan="${id}" aria-pressed="${id===sel[0]}"><span><b>${t}</b>${id===sug?' <em>Sugerido</em>':''}<small>${$f(x/nd)} por día · ${$f(x)} en total</small></span><strong class="${lvl(z-1e-9)}">${pct(z)}</strong></button>`}).join('')}</div><p class="hint">El porcentaje es con cuánto cerraría el mes vendiendo ${$f(p.vr)} más. Con tus compras de siempre, para llegar al ${mt} habría que vender ${$f(p.vmin)} (${$f(p.vmin/nd)} por día).</p>`:'';
   el.innerHTML=`<div class="card">${title}<p class="pmsg">${msg}</p>
     <div class="p2"><div class="pb"><span>Falta vender</span><b>${$f(p.vr)}</b><small>${$f(p.vr/nd)} por día</small></div>
-    <div class="pb"><span>Puedes comprar hasta</span><b class="${p.cmax<=0?'o':''}">${$f(cm)}</b><small>${$f(cm/nd)} por día</small></div></div>
-    <p class="hint">${dd[0].toUpperCase()+dd.slice(1)} de venta, contando hoy si aún no anotas su venta. ${p.conMeta?`Según tu meta de ventas de ${$f(p.mv)}.`:p.mv?`Ya pasaste tu meta de ventas de ${$f(p.mv)}; se usa tu ritmo de las últimas 4 semanas.`:'Venta según tu ritmo de las últimas 4 semanas.'}</p>${av}${chips}${esc4}</div>`}
+    <div class="pb"><span>${esM?'Puedes comprar hasta':'Comprar, plan «'+sel[1].toLowerCase()+'»'}</span><b class="${q<=0?'o':''}">${$f(q)}</b><small>${$f(q/nd)} por día · cierras en ${pct(cie)}</small></div></div>
+    <p class="hint">${dd[0].toUpperCase()+dd.slice(1)} de venta, contando hoy si aún no anotas su venta. ${p.conMeta?`Según tu meta de ventas de ${$f(p.mv)}.`:p.mv?`Ya pasaste tu meta de ventas de ${$f(p.mv)}; se usa tu ritmo de las últimas 4 semanas.`:'Venta según tu ritmo de las últimas 4 semanas.'}</p>${av}${esc4}${chips}</div>`}
 const saveCfg=o=>{if(U)F.setDoc(F.doc(fs,'users',U.uid,'costos_cfg','main'),o,{merge:true}).catch(er=>toast('No se pudo guardar ('+er.code+')'))};
 $('plan').addEventListener('click',e=>{const b=e.target.closest('[data-cer]');
   if(b){const x=b.dataset.cer,m=x.slice(0,7),a=S.cer[m]||[];S.cer[m]=a.includes(x)?a.filter(q=>q!==x):[...a,x];saveCfg({cerrados:{[m]:S.cer[m]}});render();document.querySelector(`[data-cer="${x}"]`)?.focus();return}
+  const k=e.target.closest('[data-plan]');
+  if(k){const m=S.month,id=k.dataset.plan;S.pl[m]=id;saveCfg({planCompra:{[m]:id}});render();document.querySelector(`[data-plan="${id}"]`)?.focus();return}
   if(e.target.closest('[data-metas]')){$('meta').scrollIntoView({block:'center'});$('meta').focus({preventScroll:true})}});
 
 function render(){
@@ -358,12 +370,12 @@ function showLogin(on,t){$('login').hidden=!on;if(t!==undefined)$('lIntro').text
   const app=ap.initializeApp(FB);
   try{fs=st.initializeFirestore(app,{localCache:st.persistentLocalCache({tabManager:st.persistentMultipleTabManager()})})}catch(e){fs=st.getFirestore(app)}
   auth=au.getAuth(app);F={...au,...st};
-  au.onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];U=u;S.days={};S.mv={};S.cer={};
+  au.onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];U=u;S.days={};S.mv={};S.cer={};S.pl={};
     if(!u){showLogin(true,'Entra con tu correo. Es la misma cuenta de tus otras apps.');render();return}
     showLogin(false);$('who').textContent=u.email;
     unsub.push(st.onSnapshot(st.collection(fs,'users',u.uid,'costos'),{includeMetadataChanges:true},s=>{const o={};s.docs.forEach(d=>{o[d.id]={...d.data(),date:d.id}});S.days=o;if(!dirty)fillV();
       $('net').textContent=!navigator.onLine||s.metadata.fromCache?'Sin conexión: se sube al reconectar.':s.metadata.hasPendingWrites?'Guardando…':'Sincronizado en tiempo real.';if($('dlg').hidden)render()},e=>toast('No se pudieron leer los datos ('+e.code+')')));
-    unsub.push(st.onSnapshot(st.doc(fs,'users',u.uid,'costos_cfg','main'),s=>{const c=s.exists()?s.data():{};if(c.meta)S.meta=c.meta;S.mv={...c.metaVentas};S.cer={...c.cerrados};render()},()=>{}));
+    unsub.push(st.onSnapshot(st.doc(fs,'users',u.uid,'costos_cfg','main'),s=>{const c=s.exists()?s.data():{};if(c.meta)S.meta=c.meta;S.mv={...c.metaVentas};S.cer={...c.cerrados};S.pl={...c.planCompra};render()},()=>{}));
   });
 }catch(e){showLogin(true,'No se pudo cargar. Revisa tu conexión a internet y vuelve a abrir la app.')}})();
 const LE={'auth/invalid-credential':'Correo o contraseña incorrectos.','auth/invalid-email':'El correo no es válido.','auth/network-request-failed':'Sin conexión a internet.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.'};
