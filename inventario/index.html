@@ -182,7 +182,7 @@ function render(){
   const list=rows.filter(r=>!fq||(r.p.name+' '+(r.p.cat||'')).toLowerCase().includes(fq)).sort((a,b)=>a.p.name.localeCompare(b.p.name));
   // stock
   $('t-stock').innerHTML=`${dupCard()}<div class="card"><div class="row"><input id="q" placeholder="Buscar producto o categoría" value="${esc(q)}"><button class="pri" id="newp">＋ Nuevo producto</button><button id="exp">Exportar a Excel</button></div></div>
-  <div class="card tw"><table><tr><th>Producto</th><th>Cat.</th><th>Stock</th><th>Mín.</th><th>Estado</th><th></th></tr>${list.map(({p,c})=>`<tr><td>${esc(p.name)}${p.locs&&p.locs.length?`<div class="mut">Ve: ${esc(p.locs.join(', '))}</div>`:''}</td><td>${esc(p.cat)}</td><td><b>${fmt(p.stock)}</b> ${esc(p.unit)}</td><td>${fmt(+p.min||0)}</td><td><span class="b ${c.st}">${lab[c.st]}</span>${expB(p)}</td><td style="white-space:nowrap"><button data-add="${esc(p.id)}">+ Stock</button> <button data-edit="${esc(p.id)}">Editar</button></td></tr>`).join('')||'<tr><td colspan="6" class="mut">Sin productos. Agrega uno en “Movimiento” o importa un Excel.</td></tr>'}</table></div>`;
+  <div class="card tw"><table><tr><th>Producto</th><th>Cat.</th><th>Stock</th><th>Mín.</th><th>Estado</th><th></th></tr>${list.map(({p,c})=>`<tr><td>${esc(p.name)}${p.locs&&p.locs.length?`<div class="mut">Ve: ${esc(p.locs.join(', '))}</div>`:''}</td><td>${esc(p.cat)}</td><td><b>${fmt(p.stock)}</b> ${esc(p.unit)}</td><td>${fmt(+p.min||0)}</td><td><span class="b ${c.st}">${lab[c.st]}</span>${expB(p)}</td><td style="white-space:nowrap"><button data-add="${esc(p.id)}">+ Stock</button> <button data-edit="${esc(p.id)}">Editar</button> <button data-del="${esc(p.id)}" style="color:var(--red)" aria-label="Eliminar ${esc(p.name)}">Eliminar</button></td></tr>`).join('')||'<tr><td colspan="6" class="mut">Sin productos. Agrega uno en “Movimiento” o importa un Excel.</td></tr>'}</table></div>`;
   // movimiento
   const opts=S.products.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
   const hist=S.moves.slice().sort((a,b)=>b.ts-a.ts).slice(0,40).map(m=>{const p=S.products.find(x=>x.id===m.pid);return`<tr><td>${new Date(m.ts).toLocaleString('es',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(p?p.name:'(eliminado)')}</td><td>${(m.type==='entrada'||m.sg>0)?'+':'−'}${fmt(m.qty)}</td><td>${esc(m.note)}</td><td>${esc(m.by||'')}</td></tr>`}).join('');
@@ -335,6 +335,12 @@ function invCard(){
 }
 async function loadDay(d){if(!db||!d)return;try{const s=await db.collection('orders').where('date','==',d).get();const a=s.docs.map(x=>({...x.data(),id:x.id}));const ids=new Set(S.orders.map(x=>x.id));a.forEach(x=>{if(!ids.has(x.id)){S.arch.push(x);S.orders.push(x)}});render()}catch(e){}}
 function save(name,wb){try{XLSX.writeFile(wb,name)}catch(e){msg('No se pudo descargar el archivo')}}
+async function delProd(p){if(!p)return msg('Elige un producto');
+    const mv=S.moves.filter(m=>m.pid===p.id),sy=S.syn.filter(x=>x.pid===p.id);
+    if(!await ask('Se eliminar\u00e1 "'+p.name+'" con '+mv.length+' movimiento(s) y '+sy.length+' sin\u00f3nimo(s). Los pedidos ya hechos se conservan. No se puede deshacer.','Eliminar'))return;
+    if(db){try{await db.collection('products').doc(p.id).delete();for(const m of mv)await db.collection('moves').doc(m.id).delete();for(const x of sy)await db.collection('syn').doc(x.id).delete()}catch(e){return msg('No se pudo eliminar')}}
+    else{S.products=S.products.filter(x=>x.id!==p.id);S.moves=S.moves.filter(m=>m.pid!==p.id);S.syn=S.syn.filter(x=>x.pid!==p.id);persist();render()}
+    msg('Producto eliminado');return}
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.id==='g-adv'){let h='';try{h=db?await (async()=>{const d=await db.collection('config').doc('pin').get();return d.exists?d.data().h:''})():(localStorage.getItem('pinh')||'')}catch(er){gs={step:'role',msg:/permission/i.test(er.code||'')?'Firebase no deja leer los datos: falta publicar la regla de "empresas" en Firestore → Reglas.':'No hay conexión con Firebase ('+(er.code||'error')+'). Revisa internet e intenta de nuevo.'};render();return}gs={step:'pin',create:!h,msg:''};render();return}
@@ -353,12 +359,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.sheet){const o=S.orders.find(x=>x.id===t.dataset.sheet);if(!o)return;const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Hoja de entrega'],['Local',o.local],['Fecha',o.date],[],['Producto','Unidad','Pedido','Entregado'],...o.items.map(i=>[i.name,i.unit,i.qty,i.ent??i.qty]),[],['Recibe:','','Firma:','']]),'Entrega');save('entrega_'+o.local+'_'+o.date+'.xlsx',wb);return}
   if(t.id==='sgo'){const pid=$('sp').value,raw=$('sk').value.trim(),k=clean(raw);if(!pid||!k)return msg('Elige el producto y escribe c\u00f3mo aparece');if(S.syn.some(x=>x.k===k))return msg('Ese sin\u00f3nimo ya existe');await put('syn',{id:uid(),k,pid,raw});return}
   if(t.dataset.sd){const id=t.dataset.sd;if(db){try{await db.collection('syn').doc(id).delete()}catch(e){return msg('No se pudo eliminar')}}else{S.syn=S.syn.filter(x=>x.id!==id);persist();render()}return}
-  if(t.id==='dgo'){const p=S.products.find(x=>x.id===$('dp').value);if(!p)return msg('Elige un producto');
-    const mv=S.moves.filter(m=>m.pid===p.id),sy=S.syn.filter(x=>x.pid===p.id);
-    if(!await ask('Se eliminar\u00e1 "'+p.name+'" con '+mv.length+' movimiento(s) y '+sy.length+' sin\u00f3nimo(s). Los pedidos ya hechos se conservan. No se puede deshacer.','Eliminar'))return;
-    if(db){try{await db.collection('products').doc(p.id).delete();for(const m of mv)await db.collection('moves').doc(m.id).delete();for(const x of sy)await db.collection('syn').doc(x.id).delete()}catch(e){return msg('No se pudo eliminar')}}
-    else{S.products=S.products.filter(x=>x.id!==p.id);S.moves=S.moves.filter(m=>m.pid!==p.id);S.syn=S.syn.filter(x=>x.pid!==p.id);persist();render()}
-    msg('Producto eliminado');return}
+  if(t.dataset.del||t.id==='dgo')return delProd(S.products.find(x=>x.id===(t.dataset.del||$('dp').value)));
   if(t.dataset.rej){const o=S.orders.find(x=>x.id===t.dataset.rej);if(!o||o.status!=='pendiente')return;const rz=(rzd[o.id]||'').trim();
     if(!await ask('\u00bfRechazar el pedido de '+o.local+'? No se descuenta nada del stock.','Rechazar pedido'))return;
     await put('orders',{...o,status:'rechazado',rz,rby:who(),dts:Date.now()});delete rzd[o.id];msg('Pedido rechazado');return}
