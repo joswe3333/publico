@@ -95,6 +95,10 @@ img.brand{width:48px;height:48px;border-radius:50%;object-fit:cover;background:#
 .cal-d i{position:absolute;bottom:15%;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--mut)}
 .cal-d i.p{background:var(--red)}
 .cal-d.sel i,.cal-d.sel i.p{background:var(--acx)}
+.star{border:0;background:none;padding:0;min-width:40px;min-height:40px;font-size:22px;line-height:1;color:var(--mut);vertical-align:middle;flex:none}
+.star.on{color:var(--amb)}
+#t-ped .grp td{color:var(--mut);font-size:12.5px;font-weight:600;padding-top:12px}
+#oq{width:100%}
 </style></head><body>
 <style>
 .lg{position:fixed;inset:0;z-index:60;background:var(--ac);display:grid;place-items:center;padding:16px;padding-top:max(16px,env(safe-area-inset-top));overflow:auto}
@@ -129,7 +133,7 @@ img.brand{width:48px;height:48px;border-radius:50%;object-fit:cover;background:#
 <section id="t-imp" class="hide"></section>
 </main>
 <script>
-const S={products:[],moves:[],orders:[],arch:[],live:[],syn:[]};let db=null,tab='stock',lead=7,q='',msgTxt='';
+const S={products:[],moves:[],orders:[],arch:[],live:[],syn:[],fav:{}};let oq='',of='';let db=null,tab='stock',lead=7,q='',msgTxt='';
 const LOC=['Tanta','Japonés','Argentina','Dulce luna','Salón japonés','Salón Tanta','Salón Argentina'];
 const today=()=>new Date().toLocaleDateString('en-CA');
 let pl=LOC[0],pdt=today(),fd='',fl='',draft={},edr={};const eg=(oid,i,p)=>{const k=oid+'|'+i.pid;return k in edr?edr[k]:Math.min(i.qty,p?Math.max(0,p.stock):0)};
@@ -137,7 +141,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const DAY=864e5;
-try{const l=JSON.parse(localStorage.getItem('inv')||'null');if(l){S.products=l.products||[];S.moves=l.moves||[];S.orders=l.orders||[];S.syn=l.syn||[]}lead=+localStorage.getItem('lead')||7}catch(e){}
+try{const l=JSON.parse(localStorage.getItem('inv')||'null');if(l){S.products=l.products||[];S.moves=l.moves||[];S.orders=l.orders||[];S.syn=l.syn||[];S.fav=l.fav||{}}lead=+localStorage.getItem('lead')||7}catch(e){}
 function persist(){if(db)return;try{localStorage.setItem('inv',JSON.stringify(S))}catch(e){}}
 function put(col,o){
   if((col==='moves'||col==='orders')&&!o.by)o={...o,by:who()};
@@ -196,11 +200,27 @@ function render(){
   // pedidos
   const cut30=new Date(Date.now()-30*DAY).toLocaleDateString('en-CA');const ords=S.orders.filter(o=>(fd?o.date===fd:(o.date>=cut30||o.status==='pendiente'))&&(!fl||o.local===fl)&&(adv||o.local===myloc)).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);let last='';
   if(!fd)pdt=today();
-  $('t-ped').innerHTML=`<div class="card"><b>Pedidos por fecha</b>${adv?`<div class="chips">${['',...LOC].map(l=>`<button data-fl="${esc(l)}" class="${fl===l?'on':''}">${l?esc(l):'Todos'}</button>`).join('')}</div>`:`<div class="mut" style="margin:6px 0">${esc(myloc)}</div>`}${calHTML()}${adv?`<div class="row" style="margin:10px 0"><button id="xo">Descargar historial (Excel)</button><button id="co">Eliminar de m\u00e1s de 60 d\u00edas</button></div>`:''}<div class="mut" style="margin:8px 0">${fd?'Pedidos del '+esc(fd.split('-').reverse().join('/'))+'. Toca el d\u00eda otra vez para volver a los recientes.':'Recientes (30 d\u00edas) y pendientes. Toca un d\u00eda del calendario para ver solo ese d\u00eda.'}</div></div><div class="card"><b>Nuevo pedido para ${esc(new Date(pdt+'T00:00').toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'}))}</b><div class="row" style="margin:8px 0">${adv?`<select id="pl">${LOC.map(l=>`<option ${l===pl?'selected':''}>${esc(l)}</option>`).join('')}</select>`:`<input id="pl" value="${esc(myloc)}" disabled>`}<input id="pdt" type="date" value="${pdt}" disabled></div><div class="tw"><table><tr><th>Producto</th><th>En bodega</th><th>Pedir</th></tr>${S.products.filter(p=>vis(p,pl)).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<tr><td>${esc(p.name)}</td><td>${fmt(p.stock)} ${esc(p.unit)}</td><td><input class="dq" data-p="${esc(p.id)}" type="number" min="0" step="any" value="${esc(draft[p.id]||'')}" style="width:90px"></td></tr>`).join('')||'<tr><td colspan="3" class="mut">Sin productos en bodega</td></tr>'}</table></div><div class="row" style="margin-top:8px"><button id="rep">Repetir último pedido</button><button class="pri" id="pgo">Enviar pedido</button></div></div><div class="card"><b>Pedidos</b>${ords.map(o=>{const h=o.date!==last?(last=o.date,`<div class="mut" style="margin:10px 0 4px"><b>${esc(new Date(o.date+'T00:00').toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</b></div>`):'';return h+`<details ${o.status==='pendiente'?'open':''} style="border-top:1px solid var(--bd);padding:6px 0"><summary>${o.status==='pendiente'?'<span class="b low">Pendiente</span> ':o.status==='rechazado'?'<span class="b crit">Rechazado</span> ':'<span class="b ok">Entregado</span> '}${esc(o.local)} · ${o.items.length} producto(s) · ${new Date(o.ts).toLocaleTimeString('es',{timeStyle:'short'})}</summary><table><tr><th>Producto</th><th>Pedido</th><th>${o.status==='pendiente'?(adv?'Entregar':'Estado'):o.status==='rechazado'?'Estado':'Entregado'}</th></tr>${o.items.map(i=>{const p=S.products.find(x=>x.id===i.pid);return`<tr><td>${esc(i.name)}</td><td>${fmt(i.qty)} ${esc(i.unit)}</td><td>${o.status==='pendiente'?!adv?'En espera':`<input class="eq" data-o="${esc(o.id)}" data-p="${esc(i.pid)}" type="number" min="0" max="${i.qty}" step="any" style="width:80px" value="${esc(eg(o.id,i,p))}"> <span class="mut">bodega: ${fmt(p?p.stock:0)}</span>`:o.status==='rechazado'?'—':fmt(i.ent??i.qty)+' '+esc(i.unit)}</td></tr>`}).join('')}</table>${o.status==='pendiente'&&adv?`<input class="rm" data-o="${esc(o.id)}" placeholder="Motivo del rechazo (opcional)" value="${esc(rzd[o.id]||'')}" style="width:100%;margin-top:8px"><button class="pri" data-conf="${esc(o.id)}" style="margin-top:6px">Confirmar entrega</button> <button data-rej="${esc(o.id)}" style="margin-top:6px;color:var(--red)">Rechazar pedido</button>`:o.status==='entregado'?`<button data-sheet="${esc(o.id)}" style="margin-top:6px">Descargar hoja de entrega</button>`:o.status==='rechazado'?`<p class="mut" style="margin:6px 0 0">Motivo: ${esc(o.rz||'sin motivo indicado')}</p>`:''}</details>`}).join('')||'<div class="mut">Sin pedidos</div>'}</div>`;
+  const ae=document.activeElement,fo=ae&&(ae.id==='oq'?'oq':ae.classList.contains('dq')?ae.dataset.p:null),fs=fo==='oq'?ae.selectionStart:0;
+  $('t-ped').innerHTML=`<div class="card"><b>Pedidos por fecha</b>${adv?`<div class="chips">${['',...LOC].map(l=>`<button data-fl="${esc(l)}" class="${fl===l?'on':''}">${l?esc(l):'Todos'}</button>`).join('')}</div>`:`<div class="mut" style="margin:6px 0">${esc(myloc)}</div>`}${calHTML()}${adv?`<div class="row" style="margin:10px 0"><button id="xo">Descargar historial (Excel)</button><button id="co">Eliminar de m\u00e1s de 60 d\u00edas</button></div>`:''}<div class="mut" style="margin:8px 0">${fd?'Pedidos del '+esc(fd.split('-').reverse().join('/'))+'. Toca el d\u00eda otra vez para volver a los recientes.':'Recientes (30 d\u00edas) y pendientes. Toca un d\u00eda del calendario para ver solo ese d\u00eda.'}</div></div><div class="card"><b>Nuevo pedido para ${esc(new Date(pdt+'T00:00').toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'}))}</b><div class="row" style="margin:8px 0">${adv?`<select id="pl">${LOC.map(l=>`<option ${l===pl?'selected':''}>${esc(l)}</option>`).join('')}</select>`:`<input id="pl" value="${esc(myloc)}" disabled>`}<input id="pdt" type="date" value="${pdt}" disabled></div><input id="oq" type="search" enterkeyhint="next" autocomplete="off" placeholder="Buscar producto" aria-label="Buscar producto" value="${esc(oq)}"><div id="olist">${orderList()}</div><div class="row" style="margin-top:8px"><button id="rep">Repetir último pedido</button><button class="pri" id="pgo">Enviar pedido</button></div></div><div class="card"><b>Pedidos</b>${ords.map(o=>{const h=o.date!==last?(last=o.date,`<div class="mut" style="margin:10px 0 4px"><b>${esc(new Date(o.date+'T00:00').toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</b></div>`):'';return h+`<details ${o.status==='pendiente'?'open':''} style="border-top:1px solid var(--bd);padding:6px 0"><summary>${o.status==='pendiente'?'<span class="b low">Pendiente</span> ':o.status==='rechazado'?'<span class="b crit">Rechazado</span> ':'<span class="b ok">Entregado</span> '}${esc(o.local)} · ${o.items.length} producto(s) · ${new Date(o.ts).toLocaleTimeString('es',{timeStyle:'short'})}</summary><table><tr><th>Producto</th><th>Pedido</th><th>${o.status==='pendiente'?(adv?'Entregar':'Estado'):o.status==='rechazado'?'Estado':'Entregado'}</th></tr>${o.items.map(i=>{const p=S.products.find(x=>x.id===i.pid);return`<tr><td>${esc(i.name)}</td><td>${fmt(i.qty)} ${esc(i.unit)}</td><td>${o.status==='pendiente'?!adv?'En espera':`<input class="eq" data-o="${esc(o.id)}" data-p="${esc(i.pid)}" type="number" min="0" max="${i.qty}" step="any" style="width:80px" value="${esc(eg(o.id,i,p))}"> <span class="mut">bodega: ${fmt(p?p.stock:0)}</span>`:o.status==='rechazado'?'—':fmt(i.ent??i.qty)+' '+esc(i.unit)}</td></tr>`}).join('')}</table>${o.status==='pendiente'&&adv?`<input class="rm" data-o="${esc(o.id)}" placeholder="Motivo del rechazo (opcional)" value="${esc(rzd[o.id]||'')}" style="width:100%;margin-top:8px"><button class="pri" data-conf="${esc(o.id)}" style="margin-top:6px">Confirmar entrega</button> <button data-rej="${esc(o.id)}" style="margin-top:6px;color:var(--red)">Rechazar pedido</button>`:o.status==='entregado'?`<button data-sheet="${esc(o.id)}" style="margin-top:6px">Descargar hoja de entrega</button>`:o.status==='rechazado'?`<p class="mut" style="margin:6px 0 0">Motivo: ${esc(o.rz||'sin motivo indicado')}</p>`:''}</details>`}).join('')||'<div class="mut">Sin pedidos</div>'}</div>`;
+  if(fo==='oq'){$('oq').focus();$('oq').setSelectionRange(fs,fs)}else if(fo){const d=[...document.querySelectorAll('.dq')].find(x=>x.dataset.p===fo);if(d){d.focus();const v=d.value;d.value='';d.value=v}}
   // excel
   $('t-fac').innerHTML=invCard()+synCard();
   $('t-imp').innerHTML=`<div class="card"><b>Carga masiva de productos</b><p class="mut">Columnas: Producto, Categoría, Unidad, Stock, Mínimo, Vence (AAAA-MM-DD) y Locales (separados por ; o "Todos"). Los salones ven lo mismo que su local (Salón Tanta ve lo de Tanta). Si el producto ya existe, solo se actualiza su columna Locales.</p><div class="row"><button id="tpl">Descargar plantilla</button><input id="file" type="file" accept=".xlsx,.xls,.csv"></div></div><div class="card"><b>Importar respaldo</b><p class="mut">Carga el archivo respaldo-inventario.json para traer los productos, pedidos y sinónimos de la versión anterior. Si un dato ya existe, se reemplaza por el del respaldo.</p><input id="bak" type="file" accept=".json,application/json"></div><div class="card"><b>Cuenta</b><p class="mut">Conectado como ${esc(window.__who||'')}.</p><button id="lout">Cerrar sesión en este dispositivo</button></div>`;
 }
+// Prioridad por local: la estrella manda; si nadie la tocó, cuenta lo que el local ya pidió.
+function favs(l){
+  const f=new Set();S.orders.forEach(o=>{if(o.local===l&&o.status!=='rechazado')o.items.forEach(i=>f.add(i.pid))});
+  Object.entries(S.fav[l]||{}).forEach(([k,v])=>v?f.add(k):f.delete(k));return f}
+function setFav(l,m){
+  if(!Object.keys(m).length)return;S.fav={...S.fav,[l]:{...S.fav[l],...m}};
+  if(db)db.collection('config').doc('favoritos').merge({[l]:m});else persist()}
+function orderList(){
+  const F=favs(pl),all=S.products.filter(p=>vis(p,pl)).sort((a,b)=>a.name.localeCompare(b.name)),inD=p=>+draft[p.id]>0,w=norm(oq).split(/\s+/).filter(Boolean);
+  const L=all.filter(p=>(of==='fav'?F.has(p.id):of==='ped'?inD(p):true)&&w.every(x=>norm(p.name+' '+(p.cat||'')).includes(x)));
+  const row=p=>{const on=F.has(p.id);return`<tr><td><button class="star${on?' on':''}" data-fav="${esc(p.id)}" aria-pressed="${on}" aria-label="Favorito: ${esc(p.name)}">${on?'★':'☆'}</button> ${esc(p.name)}</td><td>${fmt(p.stock)} ${esc(p.unit)}</td><td><input class="dq" data-p="${esc(p.id)}" type="number" min="0" step="any" aria-label="Pedir ${esc(p.name)}" value="${esc(draft[p.id]||'')}" style="width:90px"></td></tr>`};
+  const A=L.filter(p=>F.has(p.id)),B=L.filter(p=>!F.has(p.id)),grp=(t,a)=>a.length?`<tr class="grp"><td colspan="3">${t}</td></tr>`+a.map(row).join(''):'';
+  const no=!all.length?'Sin productos en bodega':w.length?'Ningún producto coincide con la búsqueda':of==='fav'?'Aún no hay favoritos. Toca la ☆ de un producto para agregarlo.':'Todavía no has puesto cantidades';
+  return`<div class="chips">${[['','Todos'],['fav',`★ Favoritos (${all.filter(p=>F.has(p.id)).length})`],['ped',`En el pedido (<span id="on">${all.filter(inD).length}</span>)`]].map(([k,t])=>`<button data-of="${k}" class="${of===k?'on':''}">${t}</button>`).join('')}</div><div class="tw"><table><tr><th>Producto</th><th>En bodega</th><th>Pedir</th></tr>${grp('★ Prioridad de '+esc(pl),A)+grp('Otros productos',B)||`<tr><td colspan="3" class="mut">${no}</td></tr>`}</table></div>`}
 let netOk=true;
 let role=null,myloc='',gs={step:'role',create:false,msg:''},dbReady=false;
 try{role=localStorage.getItem('role')||null;myloc=localStorage.getItem('myloc')||''}catch(e){}
@@ -257,6 +277,7 @@ async function mergeProd(T,src){
     o.items.forEach(i=>{const pid=ids.has(i.pid)?T.id:i.pid,k=mp.get(pid);if(k){k.qty+=i.qty;if(i.ent!=null)k.ent=(k.ent||0)+i.ent}else mp.set(pid,{...i,pid,name:pid===T.id?T.name:i.name})});
     await put('orders',{...o,items:[...mp.values()]})}
   for(const x of S.syn.filter(x=>ids.has(x.pid)))await put('syn',{...x,pid:T.id});
+  for(const l of LOC){const f=S.fav[l]||{},k=src.map(x=>x.id).filter(i=>i in f);if(k.length)setFav(l,{[T.id]:!!f[T.id]||k.some(i=>f[i])})}
   const have=new Set(S.syn.map(x=>x.k));
   for(const x of src){const k=clean(x.name);if(k&&k!==clean(T.name)&&!have.has(k)){have.add(k);await put('syn',{id:uid(),k,pid:T.id,raw:x.name})}}
   for(const x of src){if(db){try{await db.collection('products').doc(x.id).delete()}catch(e){}}else S.products=S.products.filter(y=>y.id!==x.id)}
@@ -275,6 +296,9 @@ function renderGate(){
   else{g.innerHTML=`<div class="card"><b>${gs.create?'Crea el PIN del usuario avanzado':'Ingresa tu PIN'}</b><p class="mut">${gs.create?'Elige de 4 a 6 d\u00edgitos. Lo usar\u00e1s cada vez que entres como avanzado.':'PIN de 4 a 6 d\u00edgitos.'}</p><div class="row"><input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="PIN"><button class="pri" id="g-ok">${gs.create?'Crear PIN y entrar':'Entrar'}</button></div>${gs.msg?`<p class="mut">${esc(gs.msg)}</p>`:''}<button id="g-back" style="margin-top:10px">Volver</button></div>`}
 }
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='pin'){const b=$('g-ok');if(b)b.click()}});
+document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const T=e.target;
+  if(T.id==='oq'){const d=document.querySelector('.dq');if(d){e.preventDefault();d.focus()}}
+  else if(T.classList.contains('dq')){e.preventDefault();$('oq').focus();$('oq').select()}});
 function labelTables(){document.querySelectorAll('main table').forEach(t=>{const hs=[...t.querySelectorAll('th')].map(h=>h.textContent.trim());if(!hs.length)return;t.querySelectorAll('tr').forEach(r=>{[...r.children].forEach((c,i)=>{if(c.tagName==='TD'&&hs[i]!==undefined&&!c.dataset.label)c.dataset.label=hs[i]})})})}
 new MutationObserver(labelTables).observe(document.querySelector('main'),{childList:true,subtree:true});
 let inv=null,invMsg='';
@@ -313,6 +337,8 @@ document.addEventListener('click',async e=>{
   if(t.id==='out'){role=null;myloc='';sv();gs={step:'role',msg:''};render();return}
   if(t.id==='ago'){const p=S.products.find(x=>x.id===$('ap').value),c=$('ac').value;if(!p||c==='')return msg('Elige el producto y la cantidad contada');const n=Math.max(0,+c),d=n-p.stock;if(d===0)return msg('El stock ya coincide con el conteo');
     await put('products',{...p,stock:n});await put('moves',{id:uid(),pid:p.id,type:'ajuste',sg:d>0?1:-1,qty:Math.abs(d),ts:Date.now(),note:'Ajuste: '+$('am').value});$('ac').value='';msg('Stock ajustado');return}
+  if(t.dataset.fav){const id=t.dataset.fav;setFav(pl,{[id]:!favs(pl).has(id)});$('olist').innerHTML=orderList();return}
+  if(t.dataset.of!==undefined){of=t.dataset.of;$('olist').innerHTML=orderList();return}
   if(t.id==='rep'){const l=S.orders.filter(o=>o.local===pl).sort((a,b)=>b.ts-a.ts)[0];if(!l)return msg('Este local a\u00fan no tiene pedidos');draft={};l.items.forEach(i=>{if(S.products.some(p=>p.id===i.pid&&vis(p,pl)))draft[i.pid]=i.qty});msg('Cantidades del \u00faltimo pedido cargadas');return}
   if(t.id==='shop'){const rows=S.products.map(p=>({p,c:calc(p)})).filter(r=>r.c.sug>0).map(({p,c})=>({Producto:p.name,Unidad:p.unit,Stock:p.stock,'Salida por d\u00eda':Math.round(c.daily*10)/10,'Cantidad sugerida':c.sug}));if(!rows.length)return msg('No hay productos que reponer');const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Compra');save('lista_compra.xlsx',wb);return}
   if(t.dataset.sheet){const o=S.orders.find(x=>x.id===t.dataset.sheet);if(!o)return;const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Hoja de entrega'],['Local',o.local],['Fecha',o.date],[],['Producto','Unidad','Pedido','Entregado'],...o.items.map(i=>[i.name,i.unit,i.qty,i.ent??i.qty]),[],['Recibe:','','Firma:','']]),'Entrega');save('entrega_'+o.local+'_'+o.date+'.xlsx',wb);return}
@@ -399,8 +425,9 @@ document.addEventListener('click',async e=>{
     if(!items.length)return msg('Agrega al menos un producto');
     const ts=Date.now();
     await put('orders',{id:uid(),local:pl,date:pdt,ts,items,status:'pendiente'});
-    
-    draft={};msg('Pedido enviado: queda pendiente de confirmación');
+    // Lo pedido queda como prioridad del local, salvo lo que alguien quitó a mano.
+    const fv=S.fav[pl]||{},nf={};items.forEach(i=>{if(!(i.pid in fv))nf[i.pid]=true});setFav(pl,nf);
+    draft={};oq='';of='';msg('Pedido enviado: queda pendiente de confirmación');
   }
   if(t.id==='exp'){const ws=XLSX.utils.json_to_sheet(S.products.map(p=>({Producto:p.name,Categoría:p.cat,Unidad:p.unit,Stock:p.stock,Mínimo:p.min,Locales:(p.locs&&p.locs.length)?p.locs.join('; '):'Todos'})));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Stock');save('stock.xlsx',wb)}
   if(t.id==='tpl'){const ws=XLSX.utils.aoa_to_sheet([['Producto','Categoría','Unidad','Stock','Mínimo','Vence','Locales'],['Ejemplo','General','un',10,3,'','Todos'],['Ejemplo 2','General','kg',5,2,'','Tanta; Japonés']]);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Productos');save('plantilla_productos.xlsx',wb)}
@@ -422,7 +449,8 @@ document.addEventListener('click',async e=>{
   }
 });
 document.addEventListener('input',e=>{
-  const T=e.target;if(T.classList.contains('dq')){draft[T.dataset.p]=T.value;return}
+  const T=e.target;if(T.classList.contains('dq')){draft[T.dataset.p]=T.value;const n=$('on');if(n)n.textContent=S.products.filter(p=>vis(p,pl)&&+draft[p.id]>0).length;return}
+  if(T.id==='oq'){oq=T.value;$('olist').innerHTML=orderList();return}
   if(T.classList.contains('eq')){edr[T.dataset.o+'|'+T.dataset.p]=T.value;return}
   if(T.classList.contains('rm')){rzd[T.dataset.o]=T.value;return}
   if(T.classList.contains('ir')){const r=inv&&inv[+T.dataset.i];if(r)r[T.dataset.f]=T.dataset.f==='q'?(+T.value||0):T.value;return}
@@ -484,7 +512,7 @@ function mkDb(st,fs){
   const wrap=s=>({docs:s.docs.map(d=>({id:d.id,data:()=>d.data()})),metadata:s.metadata});
   const fail=e=>msg('No se pudo guardar ('+(e.code||'error')+')');
   const col=(name,f)=>{const q=()=>f.length?st.query(st.collection(fs,...BASE,name),...f):st.collection(fs,...BASE,name);return{
-    doc:id=>{const r=st.doc(fs,...BASE,name,String(id));return{set:o=>{st.setDoc(r,o).catch(fail);return Promise.resolve()},delete:()=>{st.deleteDoc(r).catch(fail);return Promise.resolve()},get:async()=>{const x=await st.getDoc(r);return{exists:x.exists(),data:()=>x.data()}}}},
+    doc:id=>{const r=st.doc(fs,...BASE,name,String(id));return{set:o=>{st.setDoc(r,o).catch(fail);return Promise.resolve()},merge:o=>{st.setDoc(r,o,{merge:true}).catch(fail)},onSnapshot:(cb,err)=>st.onSnapshot(r,x=>cb(x.exists()?x.data():{}),err),delete:()=>{st.deleteDoc(r).catch(fail);return Promise.resolve()},get:async()=>{const x=await st.getDoc(r);return{exists:x.exists(),data:()=>x.data()}}}},
     where:(a,op,v)=>col(name,[...f,st.where(a,op,v)]),
     get:async()=>wrap(await st.getDocs(q())),
     onSnapshot:(cb,err)=>st.onSnapshot(q(),{includeMetadataChanges:name==='products'},x=>cb(wrap(x)),err)}};
@@ -507,10 +535,11 @@ $('lReset').onclick=()=>doLogin(true);
     fbAuth=au.getAuth(fbApp);FX={...au,...st,fs};
     au.onAuthStateChanged(fbAuth,u=>{
       unsubs.forEach(f=>f());unsubs=[];
-      if(!u){db=null;dbReady=false;S.products=[];S.moves=[];S.orders=[];S.syn=[];S.arch=[];showLogin(true,'Entra con la cuenta de la empresa.');render();return}
+      if(!u){db=null;dbReady=false;S.products=[];S.moves=[];S.orders=[];S.syn=[];S.arch=[];S.fav={};showLogin(true,'Entra con la cuenta de la empresa.');render();return}
       showLogin(false);db=mkDb(st,fs);window.__who=u.email;dbReady=true;render();
       const cut=new Date(Date.now()-30*DAY).toLocaleDateString('en-CA');
       ['products','moves','orders','syn'].forEach(col=>{const ref=col==='orders'?db.collection(col).where('date','>=',cut):db.collection(col);unsubs.push(ref.onSnapshot(s=>{const a=s.docs.map(d=>({...d.data(),id:d.id}));if(col==='orders'){const ids=new Set(a.map(x=>x.id));S.live=a;S.orders=[...a,...S.arch.filter(x=>!ids.has(x.id))]}else S[col]=a;if(col==='products')netOk=!(s.metadata&&s.metadata.fromCache);dbReady=true;render()},e=>{msg('No se pudieron leer los datos ('+e.code+'). Revisa las reglas de Firestore.')}))});
+      unsubs.push(db.collection('config').doc('favoritos').onSnapshot(d=>{S.fav=d;render()},e=>msg('No se pudieron leer los favoritos ('+e.code+')')));
       setTimeout(()=>{if(!dbReady){dbReady=true;render()}},4000);
     });
   }catch(e){showLogin(true,'No se pudo cargar. Revisa tu conexión a internet y vuelve a abrir la app.')}
