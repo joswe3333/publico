@@ -108,12 +108,15 @@ img.brand{width:48px;height:48px;border-radius:50%;object-fit:cover;background:#
 .lgb{background:var(--card);border-radius:16px;padding:24px;width:min(400px,100%)}
 .lgb h2{margin:10px 0 4px;font-size:22px}
 .lgb form{display:grid;gap:8px;margin-top:12px}
-.lgb input{width:100%}
+.lgb input,.lgb select{width:100%}
+.lgb [hidden]{display:none}
 .lgb .lnk{border:0;background:none;color:var(--ac);text-decoration:underline}
 </style>
 <div class="lg" id="login"><div class="lgb">
   <h2>Control de inventario</h2><p class="mut" id="lIntro">Cargando…</p>
   <form id="lForm" hidden>
+    <div class="chips" style="margin:0"><button type="button" data-lm="local">Soy de un local</button><button type="button" data-lm="emp">Cuenta de la empresa</button></div>
+    <select id="lLoc" aria-label="Local"></select>
     <input id="lEmail" type="email" placeholder="Correo de la empresa" autocomplete="username" autocapitalize="off" spellcheck="false">
     <input id="lPass" type="password" placeholder="Contraseña" autocomplete="current-password">
     <button class="pri" type="submit">Entrar</button>
@@ -136,7 +139,7 @@ img.brand{width:48px;height:48px;border-radius:50%;object-fit:cover;background:#
 <section id="t-imp" class="hide"></section>
 </main>
 <script>
-const S={products:[],moves:[],orders:[],arch:[],live:[],syn:[],fav:{}};let oq='',of='';let db=null,tab='stock',lead=7,q='',msgTxt='';
+const S={products:[],moves:[],orders:[],arch:[],live:[],syn:[],fav:{},usr:[],eq:{}};let oq='',of='';let db=null,tab='stock',lead=7,q='',msgTxt='';
 const LOC=['Tanta','Japonés','Argentina','Dulce luna','Salón japonés','Salón Tanta','Salón Argentina'];
 const today=()=>new Date().toLocaleDateString('en-CA');
 let em=false; // true = el pedido que se está armando es de emergencia
@@ -170,7 +173,7 @@ const dfmt=d=>Number.isFinite(d)?Math.floor(d)+' d':'sin salidas';
 function render(){
   $('mode').className='sync'+(db?' live':'');$('mode').textContent=(db?(navigator.onLine&&netOk?'Compartido en tiempo real':'Sin conexión: se sube al reconectar'):'Conectando…')+(msgTxt?' · '+msgTxt:'');
   const adv=role!=='sol',gated=!role;
-  $('out').classList.toggle('hide',gated);$('gate').classList.toggle('hide',!gated);
+  $('out').classList.toggle('hide',gated);$('out').textContent=lu?'Cerrar sesión':'Cambiar usuario';$('gate').classList.toggle('hide',!gated);
   if(gated){$('emal').innerHTML='';$('nav').classList.add('hide');$('kpi').innerHTML='';['stock','ped','mov','pro','fac','imp'].forEach(k=>$('t-'+k).classList.add('hide'));if(!(document.activeElement&&document.activeElement.id==='pin'))renderGate();return}
   $('nav').classList.toggle('hide',!adv);
   if(!adv){tab='ped';pl=myloc;fl=myloc}
@@ -212,7 +215,7 @@ function render(){
   if(fo==='oq'){$('oq').focus();$('oq').setSelectionRange(fs,fs)}else if(fo){const d=[...document.querySelectorAll('.dq')].find(x=>x.dataset.p===fo);if(d){d.focus();const v=d.value;d.value='';d.value=v}}
   // excel
   $('t-fac').innerHTML=invCard()+synCard();
-  $('t-imp').innerHTML=`<div class="card"><b>Carga masiva de productos</b><p class="mut">Columnas: Producto, Categoría, Unidad, Stock, Mínimo, Vence (AAAA-MM-DD) y Locales (separados por ; o "Todos"). Los salones ven lo mismo que su local (Salón Tanta ve lo de Tanta). Si el producto ya existe, solo se actualiza su columna Locales.</p><div class="row"><button id="tpl">Descargar plantilla</button><input id="file" type="file" accept=".xlsx,.xls,.csv"></div></div><div class="card"><b>Importar respaldo</b><p class="mut">Carga el archivo respaldo-inventario.json para traer los productos, pedidos y sinónimos de la versión anterior. Si un dato ya existe, se reemplaza por el del respaldo.</p><input id="bak" type="file" accept=".json,application/json"></div><div class="card"><b>Cuenta</b><p class="mut">Conectado como ${esc(window.__who||'')}.</p><button id="lout">Cerrar sesión en este dispositivo</button></div>`;
+  $('t-imp').innerHTML=`<div class="card"><b>Carga masiva de productos</b><p class="mut">Columnas: Producto, Categoría, Unidad, Stock, Mínimo, Vence (AAAA-MM-DD) y Locales (separados por ; o "Todos"). Los salones ven lo mismo que su local (Salón Tanta ve lo de Tanta). Si el producto ya existe, solo se actualiza su columna Locales.</p><div class="row"><button id="tpl">Descargar plantilla</button><input id="file" type="file" accept=".xlsx,.xls,.csv"></div></div><div class="card"><b>Importar respaldo</b><p class="mut">Carga el archivo respaldo-inventario.json para traer los productos, pedidos y sinónimos de la versión anterior. Si un dato ya existe, se reemplaza por el del respaldo.</p><input id="bak" type="file" accept=".json,application/json"></div>${usrCard()}${lu?'':eqCard()}<div class="card"><b>Cuenta</b><p class="mut">Conectado como ${esc(window.__who||'')}.</p><button id="lout">Cerrar sesión en este dispositivo</button></div>`;
 }
 // Prioridad por local: la estrella manda; si nadie la tocó, cuenta lo que el local ya pidió.
 function favs(l){
@@ -229,6 +232,8 @@ function orderList(){
   const no=!all.length?'Sin productos en bodega':w.length?'Ningún producto coincide con la búsqueda':of==='fav'?'Aún no hay favoritos. Toca la ☆ de un producto para agregarlo.':'Todavía no has puesto cantidades';
   return`<div class="chips">${[['','Todos'],['fav',`★ Favoritos (${all.filter(p=>F.has(p.id)).length})`],['ped',`En el pedido (<span id="on">${all.filter(inD).length}</span>)`]].map(([k,t])=>`<button data-of="${k}" class="${of===k?'on':''}">${t}</button>`).join('')}</div><div class="tw"><table><tr><th>Producto</th><th>En bodega</th><th>Pedir</th></tr>${grp('★ Prioridad de '+esc(pl),A)+grp('Otros productos',B)||`<tr><td colspan="3" class="mut">${no}</td></tr>`}</table></div>`}
 let netOk=true;
+// Usuario propio de un local: lu = su local (null = cuenta de la empresa).
+let lu=null,outMsg='',rulesOk=null;const LDOM='@finanzas-50168.firebaseapp.com';
 let role=null,myloc='',gs={step:'role',create:false,msg:''},dbReady=false;
 try{role=localStorage.getItem('role')||null;myloc=localStorage.getItem('myloc')||''}catch(e){}
 if(role==='sol'){if(myloc){pl=myloc;fl=myloc}else role=null}
@@ -250,7 +255,7 @@ function calHTML(){
   for(let i=0;i<off;i++)c+='<span></span>';
   for(let d=1;d<=dim;d++){const ds=cy+'-'+String(cm+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');c+=`<button class="cal-d${ds===fd?' sel':''}${ds===today()?' tod':''}" data-day="${ds}" aria-label="${ds}">${d}${cnt[ds]?`<i class="${pen[ds]?'p':''}"></i>`:''}</button>`}
   return c+'</div>'}
-async function loadMonth(){if(!db)return;const a=cy+'-'+String(cm+1).padStart(2,'0');try{const r=await db.collection('orders').where('date','>=',a+'-01').where('date','<=',a+'-31').get();const ids=new Set(S.orders.map(x=>x.id));let ch=0;r.docs.forEach(d=>{if(!ids.has(d.id)){const x={...d.data(),id:d.id};S.arch.push(x);S.orders.push(x);ch=1}});if(ch)render()}catch(e){}}
+async function loadMonth(){if(!db||lu)return;const a=cy+'-'+String(cm+1).padStart(2,'0');try{const r=await db.collection('orders').where('date','>=',a+'-01').where('date','<=',a+'-31').get();const ids=new Set(S.orders.map(x=>x.id));let ch=0;r.docs.forEach(d=>{if(!ids.has(d.id)){const x={...d.data(),id:d.id};S.arch.push(x);S.orders.push(x);ch=1}});if(ch)render()}catch(e){}}
 const PAR={'Sal\u00f3n japon\u00e9s':'Japon\u00e9s','Sal\u00f3n Tanta':'Tanta','Sal\u00f3n Argentina':'Argentina'};
 const vis=(p,l)=>!p.locs||!p.locs.length||p.locs.includes(l)||(PAR[l]&&p.locs.includes(PAR[l]));
 function parseLocs(t){const parts=String(t||'').split(/[;,\/|]/).map(x=>norm(x)).filter(Boolean);if(!parts.length||parts.some(x=>/^todos?$/.test(x)))return{l:[],bad:[]};const l=[],bad=[];parts.forEach(x=>{const m=LOC.find(y=>norm(y)===x);m?l.push(m):bad.push(x)});return{l,bad}}
@@ -292,6 +297,89 @@ async function mergeProd(T,src){
 function editProd(p){return new Promise(res=>{const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:16px;overflow:auto';d.innerHTML=`<div class="card" style="max-width:440px;width:100%;margin:0"><b>Editar producto</b><div style="display:grid;gap:10px;margin:10px 0"><label class="mut">Nombre<input id="ep-n" value="${esc(p.name)}" style="width:100%"></label><label class="mut">Categor\u00eda<input id="ep-c" value="${esc(p.cat||'')}" style="width:100%"></label><label class="mut">Unidad<input id="ep-u" value="${esc(p.unit||'')}" style="width:100%"></label><label class="mut">Stock m\u00ednimo<input id="ep-m" type="number" min="0" step="any" value="${esc(p.min||0)}" style="width:100%"></label><label class="mut">Fecha de vencimiento<input id="ep-x" type="date" value="${esc(p.exp||'')}" style="width:100%"></label></div><div class="row"><button id="ep-c-no">Cancelar</button><button class="pri" id="ep-ok">Guardar cambios</button></div></div>`;document.body.appendChild(d);const g=i=>d.querySelector(i);g('#ep-n').focus();const done=v=>{d.remove();res(v)};g('#ep-c-no').onclick=()=>done(null);g('#ep-ok').onclick=()=>{const n=g('#ep-n').value.trim();if(!n){g('#ep-n').focus();return}done({name:n,cat:g('#ep-c').value.trim(),unit:g('#ep-u').value.trim(),min:Math.max(0,+g('#ep-m').value||0),exp:g('#ep-x').value||''})}})}
 function askQty(p){return new Promise(res=>{const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:16px';d.innerHTML=`<div class="card" style="max-width:420px;width:100%;margin:0"><b>Agregar stock</b><p class="mut" style="margin:4px 0 10px">${esc(p.name)} \u00b7 stock actual ${fmt(p.stock)} ${esc(p.unit)}</p><div class="row"><input id="aq-q" type="number" min="0" step="any" placeholder="Cantidad a agregar"><input id="aq-n" placeholder="Nota (opcional)"></div><div class="row" style="margin-top:10px"><button id="aq-c">Cancelar</button><button class="pri" id="aq-ok">Agregar</button></div></div>`;document.body.appendChild(d);const q=d.querySelector('#aq-q');q.focus();const done=v=>{d.remove();res(v)};d.querySelector('#aq-c').onclick=()=>done(null);d.querySelector('#aq-ok').onclick=()=>{const n=+q.value;if(!(n>0)){q.focus();return}done({q:n,note:d.querySelector('#aq-n').value.trim()})}})}
 function ask(txt,ok){return new Promise(res=>{const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:16px';d.innerHTML=`<div class="card" style="max-width:420px;width:100%;margin:0"><p style="margin:0 0 12px">${esc(txt)}</p><div class="row"><button id="ask-n">Cancelar</button><button class="pri" id="ask-y">${esc(ok||'Confirmar')}</button></div></div>`;document.body.appendChild(d);d.querySelector('#ask-y').onclick=()=>{d.remove();res(true)};d.querySelector('#ask-n').onclick=()=>{d.remove();res(false)}})}
+// ---------- Usuarios de los locales ----------
+const rulesTxt=()=>`rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Datos personales de cada cuenta (Finanzas, Costos, Catálogos, Bodega, Ejercicios)
+    match /users/{uid}/{doc=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // Datos de la empresa (Inventario y Calendario de compras)
+    match /empresas/milsabores {
+      function empresa() {
+        return request.auth != null && (request.auth.token.email == '${S.eq.owner||window.__who}'
+          || (exists(equipo()) && request.auth.token.email in get(equipo()).data.emails));
+      }
+      function equipo() { return /databases/$(database)/documents/empresas/milsabores/config/equipo; }
+      function ficha() {
+        return /databases/$(database)/documents/empresas/milsabores/usuarios/$(request.auth.uid);
+      }
+      function esLocal() { return request.auth != null && exists(ficha()); }
+      function miLocal() { return get(ficha()).data.local; }
+
+      match /{doc=**} { allow read, write: if empresa(); }
+      match /usuarios/{uid} { allow get: if request.auth != null && request.auth.uid == uid; }
+      match /config/accesos { allow get: if true; }
+      match /products/{id} { allow read: if esLocal(); }
+      match /orders/{id} {
+        allow read: if esLocal() && resource.data.local == miLocal();
+        allow create: if esLocal() && request.resource.data.local == miLocal()
+          && request.resource.data.status == 'pendiente';
+      }
+      match /config/favoritos {
+        allow get: if esLocal();
+        allow create: if esLocal() && request.resource.data.keys().hasOnly([miLocal()]);
+        allow update: if esLocal()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([miLocal()]);
+      }
+    }
+  }
+}
+`;
+// Mira la base sin sesión: con las reglas nuevas se lee "accesos" y nada más.
+async function anon(f){const a=FX.initializeApp(FB,'x'+uid());try{return await f(a)}finally{FX.deleteApp(a).catch(()=>{})}}
+async function checkRules(){try{rulesOk=await anon(async a=>{const f=FX.getFirestore(a),g=n=>FX.getDocFromServer(FX.doc(f,...BASE,'config',n)).then(()=>true,e=>{if(e.code==='permission-denied')return false;throw e});return await g('accesos')&&!await g('pin')})}catch(e){rulesOk=null}render()}
+const genPass=()=>{const A='abcdefghjkmnpqrstuvwxyz23456789';return[...crypto.getRandomValues(new Uint8Array(8))].map(x=>A[x%A.length]).join('')};
+// Crea la cuenta del local (o una nueva si cambia la contraseña) y deja sin acceso a la anterior.
+async function mkUser(l,pass){
+  const email=norm(l).replace(/[^a-z]+/g,'-')+'-'+uid().slice(-5)+LDOM;
+  const id=await anon(async a=>{const au=FX.initializeAuth(a,{persistence:FX.inMemoryPersistence});return(await FX.createUserWithEmailAndPassword(au,email,pass)).user.uid});
+  const d=(...x)=>FX.doc(FX.fs,...BASE,...x),b=FX.writeBatch(FX.fs);
+  S.usr.filter(u=>u.local===l).forEach(u=>b.delete(d('usuarios',u.id)));
+  b.set(d('usuarios',id),{local:l,email,ts:Date.now()});b.set(d('config','accesos'),{[l]:email},{merge:true});
+  await b.commit()}
+async function rmUser(l){const d=(...x)=>FX.doc(FX.fs,...BASE,...x),b=FX.writeBatch(FX.fs);
+  S.usr.filter(u=>u.local===l).forEach(u=>b.delete(d('usuarios',u.id)));b.set(d('config','accesos'),{[l]:FX.deleteField()},{merge:true});await b.commit()}
+const uErr=e=>({'auth/operation-not-allowed':'Firebase tiene desactivada la creación de cuentas con correo.','auth/admin-restricted-operation':'Firebase tiene desactivada la creación de cuentas.','auth/weak-password':'La contraseña es muy corta.','auth/network-request-failed':'Sin conexión a internet.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.','permission-denied':'Falta publicar las reglas en Firebase.'}[e.code]||'Error: '+(e.code||e.message));
+function usrCard(){
+  if(lu)return'';const has=l=>S.usr.some(u=>u.local===l),n=LOC.filter(l=>!has(l)).length;
+  return`<div class="card"><b>Usuarios de los locales</b><p class="mut">Cada local entra con su contraseña y solo ve sus propios pedidos.</p>`+(rulesOk===true?'':rulesOk===null?'<p class="mut">No se pudieron comprobar las reglas de Firebase. <button id="u-chk">Comprobar</button></p>':`<p><span class="b crit">Falta un paso</span></p><ol class="mut" style="padding-left:20px"><li>Toca "Copiar reglas".</li><li>En Firebase abre Firestore → Reglas, borra lo que hay, pega y toca "Publicar".</li><li>Vuelve aquí y toca "Ya las publiqué" (pueden tardar un minuto).</li></ol><div class="row"><button class="pri" id="u-cp">Copiar reglas</button><a href="https://console.firebase.google.com/project/finanzas-50168/firestore/rules" target="_blank" rel="noopener" style="color:var(--ac)">Abrir Firebase</a><button id="u-chk">Ya las publiqué</button></div>`)
+  +(rulesOk?`${n?`<div class="row"><button class="pri" id="u-all">Crear ${n===LOC.length?'los '+n+' usuarios':n===1?'el usuario que falta':'los '+n+' que faltan'}</button></div>`:''}<div class="tw" style="margin-top:8px"><table><tr><th>Local</th><th>Usuario</th><th></th></tr>${LOC.map(l=>`<tr><td>${esc(l)}</td><td>${has(l)?'<span class="b ok">Activo</span>':'<span class="b low">Sin crear</span>'}</td><td>${has(l)?`<button data-unew="${esc(l)}">Nueva contraseña</button> <button data-urm="${esc(l)}" style="color:var(--red)">Quitar</button>`:`<button data-unew="${esc(l)}">Crear</button>`}</td></tr>`).join('')}</table></div>`:'')+'</div>'}
+function box(html){const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:16px;overflow:auto';d.innerHTML='<div class="card" style="max-width:440px;width:100%;margin:0">'+html+'</div>';document.body.appendChild(d);return d}
+function askPass(l){return new Promise(res=>{const d=box(`<b>Contraseña para ${esc(l)}</b><p class="mut">Usa esta o escribe otra de al menos 8 caracteres.</p><input id="up" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%" value="${genPass()}"><div class="row" style="margin-top:10px"><button id="up-n">Cancelar</button><button class="pri" id="up-y">Guardar</button></div>`),i=d.querySelector('#up');
+  d.querySelector('#up-n').onclick=()=>{d.remove();res('')};d.querySelector('#up-y').onclick=()=>{const v=i.value.trim();if(v.length<8){i.focus();return}d.remove();res(v)}})}
+function showPass(a,err){const url=location.origin+location.pathname,txt=a.map(([l,p])=>l+'\nContraseña: '+p).join('\n\n');
+  const d=box(`<b>${a.length?'Contraseñas creadas':'No se creó ningún usuario'}</b>${err?`<p style="color:var(--red)">${esc(err)}</p>`:''}${a.length?`<p class="mut">Cópialas ahora: después no se pueden volver a ver, solo cambiar.</p><table>${a.map(([l,p])=>`<tr><td>${esc(l)}</td><td><b>${esc(p)}</b></td></tr>`).join('')}</table>`:''}<div class="row" style="margin-top:10px">${a.length?'<button class="pri" id="sp-c">Copiar</button>':''}<button id="sp-x">Cerrar</button></div>`);
+  d.querySelector('#sp-x').onclick=()=>d.remove();const c=d.querySelector('#sp-c');if(c)c.onclick=()=>copy('Control de inventario\n'+url+'\n\n'+txt).then(k=>c.textContent=k?'Copiado ✓':'No se pudo copiar')}
+async function copy(t){try{await navigator.clipboard.writeText(t);return true}catch(e){return false}}
+async function saveEq(emails,ok){try{await FX.setDoc(FX.doc(FX.fs,...BASE,'config','equipo'),{owner:S.eq.owner||window.__who,emails});S.eq={owner:S.eq.owner||window.__who,emails};msg(ok)}catch(e){msg(uErr(e))}}
+function askMail(){return new Promise(res=>{const d=box('<b>Agregar persona de bodega</b><p class="mut">Tendrá acceso completo al inventario y al calendario de compras. Primero crea su cuenta en Firebase, en Authentication → Users.</p><input id="em-i" type="email" placeholder="Correo de la persona" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%"><p class="mut" id="em-m" role="status" style="color:var(--red)"></p><div class="row"><button id="em-n">Cancelar</button><button class="pri" id="em-y">Agregar</button></div>');
+  d.querySelector('#em-n').onclick=()=>{d.remove();res('')};d.querySelector('#em-y').onclick=()=>{const v=d.querySelector('#em-i').value.trim().toLowerCase();if(!/^[^\s@']+@[^\s@']+\.[^\s@']+$/.test(v)||v.endsWith(LDOM)){d.querySelector('#em-m').textContent='Escribe un correo válido.';return}d.remove();res(v)}})}
+const eqCard=()=>rulesOk?`<div class="card"><b>Personas de bodega</b><p class="mut">Entran con su propio correo y contraseña y tienen acceso completo. También necesitan el PIN de usuario avanzado.</p>${(S.eq.emails||[]).map(m=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0"><span style="overflow-wrap:anywhere">${esc(m)}</span><button data-eqx="${esc(m)}" style="color:var(--red)">Quitar</button></div>`).join('')}<button class="pri" id="u-eq" style="margin-top:6px">Agregar persona</button></div>`:'';
+let uBusy=false;
+async function mkMany(L){if(uBusy)return;uBusy=true;const ok=[];let er='';msg('Creando usuarios…');
+  for(const[l,p]of L){try{await mkUser(l,p);ok.push([l,p])}catch(e){er=l+': '+uErr(e);break}}
+  uBusy=false;msg('');showPass(ok,er)}
+document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t||lu)return;
+  if(t.id==='u-eq'){const m=await askMail();if(m)saveEq([...new Set([...(S.eq.emails||[]),m])],m+' ya tiene acceso de bodega');return}
+  if(t.dataset.eqx){const m=t.dataset.eqx;if(await ask(m+' dejará de ver el inventario. Su cuenta no se borra.','Quitar acceso'))saveEq((S.eq.emails||[]).filter(x=>x!==m),'Acceso quitado');return}
+  if(t.id==='u-cp'){if(!S.eq.owner)await saveEq(S.eq.emails||[],'');const k=await copy(rulesTxt());t.textContent=k?'Reglas copiadas ✓':'No se pudo copiar';return}
+  if(t.id==='u-chk'){t.textContent='Comprobando…';return checkRules()}
+  if(t.id==='u-all')return mkMany(LOC.filter(l=>!S.usr.some(u=>u.local===l)).map(l=>[l,genPass()]));
+  if(t.dataset.unew){const l=t.dataset.unew,p=await askPass(l);if(p)mkMany([[l,p]]);return}
+  if(t.dataset.urm){const l=t.dataset.urm;if(!await ask('El usuario de '+l+' dejará de poder entrar. Sus pedidos se conservan.','Quitar acceso'))return;try{await rmUser(l);msg('Acceso de '+l+' quitado')}catch(er){msg(uErr(er))}}
+});
 function sv(){try{role?localStorage.setItem('role',role):localStorage.removeItem('role');localStorage.setItem('myloc',myloc)}catch(e){}}
 async function hp(v){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('inv|'+v));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 async function getPin(){try{if(db){const d=await db.collection('config').doc('pin').get();return d.exists?d.data().h:''}return localStorage.getItem('pinh')||''}catch(e){return''}}
@@ -340,7 +428,7 @@ function invCard(){
   }
   return h+'</div>';
 }
-async function loadDay(d){if(!db||!d)return;try{const s=await db.collection('orders').where('date','==',d).get();const a=s.docs.map(x=>({...x.data(),id:x.id}));const ids=new Set(S.orders.map(x=>x.id));a.forEach(x=>{if(!ids.has(x.id)){S.arch.push(x);S.orders.push(x)}});render()}catch(e){}}
+async function loadDay(d){if(!db||!d||lu)return;try{const s=await db.collection('orders').where('date','==',d).get();const a=s.docs.map(x=>({...x.data(),id:x.id}));const ids=new Set(S.orders.map(x=>x.id));a.forEach(x=>{if(!ids.has(x.id)){S.arch.push(x);S.orders.push(x)}});render()}catch(e){}}
 function save(name,wb){try{XLSX.writeFile(wb,name)}catch(e){msg('No se pudo descargar el archivo')}}
 async function delProd(p){if(!p)return msg('Elige un producto');
     const mv=S.moves.filter(m=>m.pid===p.id),sy=S.syn.filter(x=>x.pid===p.id);
@@ -356,6 +444,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.gl){role='sol';myloc=t.dataset.gl;pl=myloc;fl=myloc;sv();render();return}
   if(t.id==='g-ok'){const v=$('pin').value.trim();if(!/^\d{4,6}$/.test(v)){gs.msg='El PIN debe tener de 4 a 6 d\u00edgitos';renderGate();return}const h=await hp(v);if(gs.create){await setPin(h)}else if(h!==await getPin()){gs.msg='PIN incorrecto';renderGate();return}role='adv';sv();tab='stock';render();return}
   if(t.id==='lout'){if(await ask('¿Cerrar sesión en este dispositivo? Tendrás que volver a entrar con el correo de la empresa.','Cerrar sesión'))FX.signOut(fbAuth);return}
+  if(t.id==='out'&&lu){if(await ask('¿Cerrar la sesión de '+lu+' en este dispositivo?','Cerrar sesión'))FX.signOut(fbAuth);return}
   if(t.id==='out'){role=null;myloc='';sv();gs={step:'role',msg:''};render();return}
   if(t.id==='ago'){const p=S.products.find(x=>x.id===$('ap').value),c=$('ac').value;if(!p||c==='')return msg('Elige el producto y la cantidad contada');const n=Math.max(0,+c),d=n-p.stock;if(d===0)return msg('El stock ya coincide con el conteo');
     await put('products',{...p,stock:n});await put('moves',{id:uid(),pid:p.id,type:'ajuste',sg:d>0?1:-1,qty:Math.abs(d),ts:Date.now(),note:'Ajuste: '+$('am').value});$('ac').value='';msg('Stock ajustado');return}
@@ -540,14 +629,26 @@ function mkDb(st,fs){
     get:async()=>wrap(await st.getDocs(q())),
     onSnapshot:(cb,err)=>st.onSnapshot(q(),{includeMetadataChanges:name==='products'},x=>cb(wrap(x)),err)}};
   return{collection:n=>col(n,[])}}
-function showLogin(on,t){$('login').hidden=!on;if(t!==undefined)$('lIntro').textContent=t;$('lForm').hidden=!FX}
+let acc={},lm='emp',lmSet=false;
+try{acc=JSON.parse(localStorage.getItem('acc')||'{}')||{}}catch(e){}
+// Pantalla de ingreso: "local" (elige su local y pone la clave) o "emp" (correo de la empresa).
+function loginMode(){
+  const L=LOC.filter(l=>acc[l]),sel=$('lLoc'),v=sel.value||localStorage.getItem('lastloc')||'';
+  if(!lmSet)lm=L.length?'local':'emp';
+  sel.innerHTML='<option value="">Elige tu local…</option>'+L.map(l=>`<option ${l===v?'selected':''}>${esc(l)}</option>`).join('');
+  document.querySelectorAll('[data-lm]').forEach(b=>b.classList.toggle('on',b.dataset.lm===lm));
+  sel.hidden=lm!=='local';$('lEmail').hidden=$('lReset').hidden=lm==='local'}
+async function loadAcc(){try{const d=await FX.getDoc(FX.doc(FX.fs,...BASE,'config','accesos'));acc=d.exists()?d.data():{};localStorage.setItem('acc',JSON.stringify(acc))}catch(e){}loginMode()}
+document.querySelectorAll('[data-lm]').forEach(b=>b.onclick=()=>{lm=b.dataset.lm;lmSet=true;$('lMsg').textContent='';loginMode()});
+function showLogin(on,t){$('login').hidden=!on;if(t!==undefined)$('lIntro').textContent=t;$('lForm').hidden=!FX;if(on)loginMode()}
 const LE={'auth/invalid-credential':'Correo o contraseña incorrectos.','auth/invalid-email':'El correo no es válido.','auth/missing-password':'Escribe tu contraseña.','auth/network-request-failed':'Sin conexión a internet.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.','auth/user-disabled':'Esta cuenta está desactivada.'};
-async function doLogin(reset){const e=$('lEmail').value.trim(),p=$('lPass').value,m=$('lMsg');
-  if(!e){m.textContent='Escribe el correo.';return}if(!reset&&!p){m.textContent='Escribe la contraseña.';return}
+async function doLogin(reset){const loc=lm==='local',m=$('lMsg');if(loc&&$('lLoc').value)await loadAcc();
+  const l=$('lLoc').value,e=loc?acc[l]||'':$('lEmail').value.trim(),p=$('lPass').value;
+  if(!e){m.textContent=loc?(Object.keys(acc).length?'Elige tu local.':'Aún no hay usuarios de locales creados.'):'Escribe el correo.';return}if(!reset&&!p){m.textContent='Escribe la contraseña.';return}
   m.textContent='Un momento…';
   try{if(reset){await FX.sendPasswordResetEmail(fbAuth,e);m.textContent='Te enviamos un correo para crear una contraseña nueva.';return}
-    await FX.signInWithEmailAndPassword(fbAuth,e,p);$('lPass').value='';m.textContent=''}
-  catch(err){m.textContent=LE[err.code]||('Error: '+err.code)}}
+    await FX.signInWithEmailAndPassword(fbAuth,e,p);$('lPass').value='';if(loc)localStorage.setItem('lastloc',l);m.textContent=''}
+  catch(err){m.textContent=loc&&err.code==='auth/invalid-credential'?'Contraseña incorrecta.':LE[err.code]||('Error: '+err.code)}}
 $('lForm').addEventListener('submit',e=>{e.preventDefault();doLogin(false)});
 $('lReset').onclick=()=>doLogin(true);
 (async()=>{
@@ -555,16 +656,31 @@ $('lReset').onclick=()=>doLogin(true);
     const[ap,au,st]=await Promise.all(['firebase-app.js','firebase-auth.js','firebase-firestore.js'].map(f=>import(FV+f)));
     fbApp=ap.initializeApp(FB);let fs;
     try{fs=st.initializeFirestore(fbApp,{localCache:st.persistentLocalCache({tabManager:st.persistentMultipleTabManager()})})}catch(e){fs=st.getFirestore(fbApp)}
-    fbAuth=au.getAuth(fbApp);FX={...au,...st,fs};
+    fbAuth=au.getAuth(fbApp);FX={...ap,...au,...st,fs};
     au.onAuthStateChanged(fbAuth,u=>{
-      unsubs.forEach(f=>f());unsubs=[];
-      if(!u){db=null;dbReady=false;S.products=[];S.moves=[];S.orders=[];S.syn=[];S.arch=[];S.fav={};showLogin(true,'Entra con la cuenta de la empresa.');render();return}
-      showLogin(false);db=mkDb(st,fs);window.__who=u.email;dbReady=true;render();
-      const cut=new Date(Date.now()-30*DAY).toLocaleDateString('en-CA');
-      ['products','moves','orders','syn'].forEach(col=>{const ref=col==='orders'?db.collection(col).where('date','>=',cut):db.collection(col);unsubs.push(ref.onSnapshot(s=>{const a=s.docs.map(d=>({...d.data(),id:d.id}));if(col==='orders'){const ids=new Set(a.map(x=>x.id));S.live=a;S.orders=[...a,...S.arch.filter(x=>!ids.has(x.id))]}else S[col]=a;if(col==='products')netOk=!(s.metadata&&s.metadata.fromCache);dbReady=true;render()},e=>{msg('No se pudieron leer los datos ('+e.code+'). Revisa las reglas de Firestore.')}))});
-      unsubs.push(db.collection('config').doc('favoritos').onSnapshot(d=>{S.fav=d;render()},e=>msg('No se pudieron leer los favoritos ('+e.code+')')));
-      setTimeout(()=>{if(!dbReady){dbReady=true;render()}},4000);
+      unsubs.forEach(f=>f());unsubs=[];lu=null;
+      if(!u){db=null;dbReady=false;role=null;myloc='';fl='';pl=LOC[0];draft={};sv();gs={step:'role',msg:''};S.products=[];S.moves=[];S.orders=[];S.syn=[];S.arch=[];S.fav={};S.usr=[];S.eq={};rulesOk=null;
+        showLogin(true,outMsg||'Entra con el usuario de tu local o con la cuenta de la empresa.');outMsg='';loadAcc();render();return}
+      window.__who=u.email;
+      if(!u.email.endsWith(LDOM)){start(null);return}
+      // Usuario de un local: su ficha dice qué local es. Sin ficha no entra.
+      showLogin(true,'Entrando…');$('lForm').hidden=true;
+      const kick=t=>{outMsg=t;au.signOut(fbAuth)};
+      unsubs.push(st.onSnapshot(st.doc(fs,...BASE,'usuarios',u.uid),{includeMetadataChanges:true},d=>{
+        const l=d.exists()?d.data().local:'';
+        if(LOC.includes(l)){if(lu!==l)start(l)}
+        else if(!d.metadata.fromCache)kick('Este usuario ya no tiene acceso. Pide la contraseña nueva a bodega.');
+        else if(!navigator.onLine)showLogin(true,'Sin conexión a internet. Conéctate para entrar.');
+      },e=>kick('Este usuario no tiene permiso ('+e.code+'). Avisa a bodega.')));
     });
+    function start(l){
+      lu=l;db=mkDb(st,fs);dbReady=true;if(l){role='sol';myloc=l;pl=l;fl=l;tab='ped';sv()}
+      showLogin(false);render();
+      const cut=new Date(Date.now()-30*DAY).toLocaleDateString('en-CA');
+      (l?['products','orders']:['products','moves','orders','syn']).forEach(col=>{const ref=col!=='orders'?db.collection(col):l?db.collection(col).where('local','==',l):db.collection(col).where('date','>=',cut);unsubs.push(ref.onSnapshot(s=>{const a=s.docs.map(d=>({...d.data(),id:d.id}));if(col==='orders'){const ids=new Set(a.map(x=>x.id));S.live=a;S.orders=[...a,...S.arch.filter(x=>!ids.has(x.id))]}else S[col]=a;if(col==='products')netOk=!(s.metadata&&s.metadata.fromCache);dbReady=true;render()},e=>{msg('No se pudieron leer los datos ('+e.code+'). Revisa las reglas de Firestore.')}))});
+      unsubs.push(db.collection('config').doc('favoritos').onSnapshot(d=>{S.fav=d;render()},e=>msg('No se pudieron leer los favoritos ('+e.code+')')));
+      if(!l){unsubs.push(db.collection('usuarios').onSnapshot(s=>{S.usr=s.docs.map(d=>({...d.data(),id:d.id}));render()},()=>{}));unsubs.push(db.collection('config').doc('equipo').onSnapshot(d=>{S.eq=d;render()},()=>{}));checkRules()}
+    }
   }catch(e){showLogin(true,'No se pudo cargar. Revisa tu conexión a internet y vuelve a abrir la app.')}
 })();
 /* ---------- Lectura de facturas con IA (Firebase AI Logic / Gemini) ---------- */
