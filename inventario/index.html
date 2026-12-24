@@ -237,7 +237,7 @@ let lu=null,outMsg='',rulesOk=null;const LDOM='@finanzas-50168.firebaseapp.com';
 let role=null,myloc='',gs={step:'role',create:false,msg:''},dbReady=false;
 try{role=localStorage.getItem('role')||null;myloc=localStorage.getItem('myloc')||''}catch(e){}
 if(role==='sol'){if(myloc){pl=myloc;fl=myloc}else role=null}
-const who=()=>role==='sol'?'Solicitante · '+myloc:'Avanzado';
+const who=()=>role==='sol'?'Solicitante · '+myloc:(S.eq.emails||[]).includes(window.__who)?'Bodega · '+window.__who.split('@')[0]:'Avanzado';
 function expB(p){if(!p.exp)return'';const d=(Date.parse(p.exp+'T00:00')-Date.now())/DAY;if(d<0)return' <span class="b crit">Vencido</span>';if(d<=15)return' <span class="b low">Vence '+esc(p.exp.slice(5).split('-').reverse().join('/'))+'</span>';return''}
 function bars(a){const mx=Math.max(1,...a.map(x=>x[1]));return a.length?a.map(([n,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(n)}</span><b>${fmt(v)}</b></div><div style="height:8px;background:var(--bd);border-radius:4px"><div style="height:8px;width:${Math.round(v/mx*100)}%;background:var(--ac);border-radius:4px"></div></div></div>`).join(''):'<div class="mut" style="margin-top:6px">A\u00fan no hay salidas</div>'}
 function locBars(){const t=Date.now()-30*DAY,m={};S.orders.forEach(o=>{if(o.status==='pendiente'||o.status==='rechazado'||o.ts<t)return;m[o.local]=(m[o.local]||0)+o.items.reduce((s,i)=>s+(i.ent??i.qty),0)});return bars(Object.entries(m).sort((a,b)=>b[1]-a[1]))}
@@ -366,13 +366,14 @@ async function copy(t){try{await navigator.clipboard.writeText(t);return true}ca
 async function saveEq(emails,ok){try{await FX.setDoc(FX.doc(FX.fs,...BASE,'config','equipo'),{owner:S.eq.owner||window.__who,emails});S.eq={owner:S.eq.owner||window.__who,emails};msg(ok)}catch(e){msg(uErr(e))}}
 function askMail(){return new Promise(res=>{const d=box('<b>Agregar persona de bodega</b><p class="mut">Tendrá acceso completo al inventario y al calendario de compras. Primero crea su cuenta en Firebase, en Authentication → Users.</p><input id="em-i" type="email" placeholder="Correo de la persona" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%"><p class="mut" id="em-m" role="status" style="color:var(--red)"></p><div class="row"><button id="em-n">Cancelar</button><button class="pri" id="em-y">Agregar</button></div>');
   d.querySelector('#em-n').onclick=()=>{d.remove();res('')};d.querySelector('#em-y').onclick=()=>{const v=d.querySelector('#em-i').value.trim().toLowerCase();if(!/^[^\s@']+@[^\s@']+\.[^\s@']+$/.test(v)||v.endsWith(LDOM)){d.querySelector('#em-m').textContent='Escribe un correo válido.';return}d.remove();res(v)}})}
-const eqCard=()=>rulesOk?`<div class="card"><b>Personas de bodega</b><p class="mut">Entran con su propio correo y contraseña y tienen acceso completo. También necesitan el PIN de usuario avanzado.</p>${(S.eq.emails||[]).map(m=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0"><span style="overflow-wrap:anywhere">${esc(m)}</span><button data-eqx="${esc(m)}" style="color:var(--red)">Quitar</button></div>`).join('')}<button class="pri" id="u-eq" style="margin-top:6px">Agregar persona</button></div>`:'';
+const eqCard=()=>rulesOk?`<div class="card"><b>Personas de bodega</b><p class="mut">Entran con su propio correo y contraseña y tienen acceso completo. Cada una crea su propio PIN la primera vez que entra. Si lo olvida, toca "Borrar PIN" y creará otro.</p>${(S.eq.emails||[]).map(m=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0"><span style="overflow-wrap:anywhere">${esc(m)}</span><span style="display:flex;gap:6px;flex:none">${m===window.__who?'':`<button data-eqp="${esc(m)}">Borrar PIN</button>`}<button data-eqx="${esc(m)}" style="color:var(--red)">Quitar</button></span></div>`).join('')}<button class="pri" id="u-eq" style="margin-top:6px">Agregar persona</button></div>`:'';
 let uBusy=false;
 async function mkMany(L){if(uBusy)return;uBusy=true;const ok=[];let er='';msg('Creando usuarios…');
   for(const[l,p]of L){try{await mkUser(l,p);ok.push([l,p])}catch(e){er=l+': '+uErr(e);break}}
   uBusy=false;msg('');showPass(ok,er)}
 document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t||lu)return;
   if(t.id==='u-eq'){const m=await askMail();if(m)saveEq([...new Set([...(S.eq.emails||[]),m])],m+' ya tiene acceso de bodega');return}
+  if(t.dataset.eqp){const m=t.dataset.eqp;if(await ask(m+' creará un PIN nuevo la próxima vez que entre como usuario avanzado.','Borrar PIN')){try{await FX.deleteDoc(FX.doc(FX.fs,...BASE,'config','pin_'+m));msg('PIN de '+m+' borrado')}catch(e){msg(uErr(e))}}return}
   if(t.dataset.eqx){const m=t.dataset.eqx;if(await ask(m+' dejará de ver el inventario. Su cuenta no se borra.','Quitar acceso'))saveEq((S.eq.emails||[]).filter(x=>x!==m),'Acceso quitado');return}
   if(t.id==='u-cp'){if(!S.eq.owner)await saveEq(S.eq.emails||[],'');const k=await copy(rulesTxt());t.textContent=k?'Reglas copiadas ✓':'No se pudo copiar';return}
   if(t.id==='u-chk'){t.textContent='Comprobando…';return checkRules()}
@@ -382,13 +383,15 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
 });
 function sv(){try{role?localStorage.setItem('role',role):localStorage.removeItem('role');localStorage.setItem('myloc',myloc)}catch(e){}}
 async function hp(v){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('inv|'+v));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-async function getPin(){try{if(db){const d=await db.collection('config').doc('pin').get();return d.exists?d.data().h:''}return localStorage.getItem('pinh')||''}catch(e){return''}}
-async function setPin(h){if(db)await db.collection('config').doc('pin').set({h});else localStorage.setItem('pinh',h)}
+// Cada persona de bodega tiene su propio PIN; la cuenta de la empresa usa el general.
+async function pinId(){const e=await db.collection('config').doc('equipo').get(),me=window.__who;return e.exists&&(e.data().emails||[]).includes(me)?'pin_'+me:'pin'}
+async function getPin(){try{if(db){const d=await db.collection('config').doc(await pinId()).get();return d.exists?d.data().h:''}return localStorage.getItem('pinh')||''}catch(e){return''}}
+async function setPin(h){if(db)await db.collection('config').doc(await pinId()).set({h});else localStorage.setItem('pinh',h)}
 function renderGate(){
   const g=$('gate');
-  if(gs.step==='role'){g.innerHTML=`<div class="card"><b>\u00bfC\u00f3mo vas a ingresar?</b><p class="mut">${dbReady?'Elige tu tipo de usuario.':'Conectando\u2026'}</p><div class="row"><button class="pri" id="g-adv" ${dbReady?'':'disabled'}>Usuario avanzado</button><button id="g-sol">Solicitante de pedidos</button></div>${gs.msg?`<p class="mut" style="color:var(--red)">${esc(gs.msg)}</p>`:''}</div>`}
+  if(gs.step==='role'){g.innerHTML=`<div class="card"><b>\u00bfC\u00f3mo vas a ingresar?</b><p class="mut">${dbReady?'Elige tu tipo de usuario.':'Conectando\u2026'}</p><div class="row"><button class="pri" id="g-adv" ${dbReady?'':'disabled'}>Usuario avanzado</button><button id="g-sol">Solicitante de pedidos</button></div><button id="g-out" style="margin-top:10px">Entrar con otro usuario</button>${gs.msg?`<p class="mut" style="color:var(--red)">${esc(gs.msg)}</p>`:''}</div>`}
   else if(gs.step==='loc'){g.innerHTML='<div class="card"><b>\u00bfDesde qu\u00e9 local haces el pedido?</b><div class="row" style="margin:10px 0">'+LOC.map(l=>`<button data-gl="${esc(l)}">${esc(l)}</button>`).join('')+'</div><button id="g-back">Volver</button></div>'}
-  else{g.innerHTML=`<div class="card"><b>${gs.create?'Crea el PIN del usuario avanzado':'Ingresa tu PIN'}</b><p class="mut">${gs.create?'Elige de 4 a 6 d\u00edgitos. Lo usar\u00e1s cada vez que entres como avanzado.':'PIN de 4 a 6 d\u00edgitos.'}</p><div class="row"><input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="PIN"><button class="pri" id="g-ok">${gs.create?'Crear PIN y entrar':'Entrar'}</button></div>${gs.msg?`<p class="mut">${esc(gs.msg)}</p>`:''}<button id="g-back" style="margin-top:10px">Volver</button></div>`}
+  else{g.innerHTML=`<div class="card"><b>${gs.create?'Crea tu PIN':'Ingresa tu PIN'}</b><p class="mut">${gs.create?'Elige de 4 a 6 d\u00edgitos. Lo usar\u00e1s cada vez que entres como avanzado.':'PIN de 4 a 6 d\u00edgitos.'}</p><div class="row"><input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="PIN"><button class="pri" id="g-ok">${gs.create?'Crear PIN y entrar':'Entrar'}</button></div>${gs.msg?`<p class="mut">${esc(gs.msg)}</p>`:''}<button id="g-back" style="margin-top:10px">Volver</button></div>`}
 }
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='pin'){const b=$('g-ok');if(b)b.click()}});
 document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const T=e.target;
@@ -438,8 +441,9 @@ async function delProd(p){if(!p)return msg('Elige un producto');
     msg('Producto eliminado');return}
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;
-  if(t.id==='g-adv'){let h='';try{h=db?await (async()=>{const d=await db.collection('config').doc('pin').get();return d.exists?d.data().h:''})():(localStorage.getItem('pinh')||'')}catch(er){gs={step:'role',msg:/permission/i.test(er.code||'')?'Firebase no deja leer los datos: falta publicar la regla de "empresas" en Firestore → Reglas.':'No hay conexión con Firebase ('+(er.code||'error')+'). Revisa internet e intenta de nuevo.'};render();return}gs={step:'pin',create:!h,msg:''};render();return}
+  if(t.id==='g-adv'){let h='';try{h=db?await (async()=>{const d=await db.collection('config').doc(await pinId()).get();return d.exists?d.data().h:''})():(localStorage.getItem('pinh')||'')}catch(er){gs={step:'role',msg:/permission/i.test(er.code||'')?'Firebase no deja leer los datos: falta publicar la regla de "empresas" en Firestore → Reglas.':'No hay conexión con Firebase ('+(er.code||'error')+'). Revisa internet e intenta de nuevo.'};render();return}gs={step:'pin',create:!h,msg:''};render();return}
   if(t.id==='g-sol'){gs={step:'loc',msg:''};render();return}
+  if(t.id==='g-out'){if(FX&&fbAuth&&await ask('Se cerrará la cuenta abierta en este dispositivo para entrar con otra.','Continuar'))FX.signOut(fbAuth);return}
   if(t.id==='g-back'){gs={step:'role',msg:''};render();return}
   if(t.dataset.gl){role='sol';myloc=t.dataset.gl;pl=myloc;fl=myloc;sv();render();return}
   if(t.id==='g-ok'){const v=$('pin').value.trim();if(!/^\d{4,6}$/.test(v)){gs.msg='El PIN debe tener de 4 a 6 d\u00edgitos';renderGate();return}const h=await hp(v);if(gs.create){await setPin(h)}else if(h!==await getPin()){gs.msg='PIN incorrecto';renderGate();return}role='adv';sv();tab='stock';render();return}
