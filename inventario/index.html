@@ -100,7 +100,18 @@ img.brand{width:48px;height:48px;border-radius:50%;object-fit:cover;background:#
 .star{border:0;background:none;padding:0;min-width:40px;min-height:40px;font-size:22px;line-height:1;color:var(--mut);vertical-align:middle;flex:none}
 .star.on{color:var(--amb)}
 #t-ped .grp td{color:var(--mut);font-size:12.5px;font-weight:600;padding-top:12px}
-#oq{width:100%}
+#oq,#hq{width:100%}
+.hd{display:flex;justify-content:space-between;gap:10px;margin:18px 2px 8px;font-size:15px}.hd span{color:var(--mut);font-size:13.5px;flex:none}
+.hd b::first-letter{text-transform:uppercase}
+.ho{background:var(--card);border:1px solid var(--bd);border-radius:12px;margin-bottom:8px;overflow:hidden}.ho.on{border-color:var(--ac)}
+.ho>button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:12px 14px;border-radius:12px}
+.ho>button b{font-size:16.5px;font-weight:600}.ho>button .mut{grid-column:1/-1;font-weight:400}
+.ho :focus-visible{outline-offset:-3px}
+.hb{padding:0 14px 14px}.hl{display:grid;grid-template-columns:minmax(0,1fr) minmax(56px,auto) 82px;gap:8px;padding:9px 0;border-top:1px solid var(--bd);align-items:center}
+.hl>*{overflow-wrap:anywhere}.hl>:nth-child(n+2){text-align:right}.hl b{font-weight:600}.hl .no{color:var(--red);font-weight:600}
+.falt{background:#e8f0fe;color:#1849a9}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .falt{background:#16294d;color:#a9c7ff}}
+:root[data-theme="dark"] .falt{background:#16294d;color:#a9c7ff}
 </style></head><body>
 <style>
 .lg{position:fixed;inset:0;z-index:60;background:var(--ac);display:grid;place-items:center;padding:16px;padding-top:max(16px,env(safe-area-inset-top));overflow:auto}
@@ -181,7 +192,7 @@ function render(){
   const crit=rows.filter(r=>r.c.st==='crit');
   const emp=adv?S.orders.filter(o=>o.em&&o.status==='pendiente').length:0;
   $('alert').innerHTML=crit.length?`<div class="alert">⚠ ${crit.length} producto(s) en nivel crítico</div>`:'';
-  $('emal').innerHTML=emp?`<div class="emal"><b>🚨 ${emp} pedido${emp>1?'s':''} de emergencia por entregar</b>${tab==='ped'?'':'<button data-t="ped">Ver</button>'}</div>`:'';
+  $('emal').innerHTML=emp?`<div class="emal"><b>🚨 ${emp} pedido${emp>1?'s':''} de emergencia por entregar</b>${tab==='ped'&&!pv?'':'<button data-t="ped">Ver</button>'}</div>`:'';
   const pend=S.orders.filter(o=>o.status==='pendiente').length;
   const IC={stock:'<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',ped:'<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',mov:'<path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4"/>',pro:'<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',fac:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',imp:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M12 9v10"/>'};
   $('nav').innerHTML=[['stock','Stock'],['ped','Pedidos'],['mov','Movimiento'],['pro','Pronóstico'],['fac','Factura'],['imp','Excel']].map(([k,t])=>`<button data-t="${k}" class="${tab===k?'on':''}" aria-label="${t}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>${t}${k==='ped'&&pend?`<i class="dot">${pend}</i>`:''}</button>`).join('');
@@ -208,10 +219,16 @@ function render(){
   <div class="card tw"><table><tr><th>Producto</th><th>Stock</th><th>Salida/día</th><th>Cobertura</th><th>Próx. 7 d</th><th>Próx. 30 d</th><th>Reponer</th><th>Estado</th></tr>${pr.map(({p,c})=>`<tr><td>${esc(p.name)}</td><td>${fmt(p.stock)}</td><td>${fmt(c.daily)}</td><td>${dfmt(c.days)}</td><td>${fmt(c.f7)}</td><td>${fmt(c.f30)}</td><td><b>${c.sug?fmt(c.sug):'—'}</b></td><td><span class="b ${c.st}">${lab[c.st]}</span></td></tr>`).join('')||'<tr><td colspan="8" class="mut">Sin datos</td></tr>'}</table></div><div class="card"><b>Entregas por local (30 días)</b>${locBars()}</div><div class="card"><b>Productos que más salen (30 días)</b>${topBars()}</div>`;
   // pedidos
   const cut30=new Date(Date.now()-30*DAY).toLocaleDateString('en-CA');const ords=S.orders.filter(o=>(fd?o.date===fd:(o.date>=cut30||o.status==='pendiente'))&&(!fl||o.local===fl)&&(adv||o.local===myloc)).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
+  // Sin un día elegido, los entregados van en su propia pantalla.
+  const seen=fd?ords:ords.filter(o=>o.status!=='entregado');
   const cards=a=>{let last='';return a.map(o=>{const h=o.date!==last?(last=o.date,`<div class="mut" style="margin:10px 0 4px"><b>${esc(new Date(o.date+'T00:00').toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</b></div>`):'';return h+`<details ${o.status==='pendiente'?'open':''} style="border-top:1px solid var(--bd);padding:6px 0"><summary>${o.status==='pendiente'?'<span class="b low">Pendiente</span> ':o.status==='rechazado'?'<span class="b crit">Rechazado</span> ':'<span class="b ok">Entregado</span> '}${esc(o.local)} · ${o.items.length} producto(s) · ${new Date(o.ts).toLocaleTimeString('es',{timeStyle:'short'})}</summary><table><tr><th>Producto</th><th>Pedido</th><th>${o.status==='pendiente'?(adv?'Entregar':'Estado'):o.status==='rechazado'?'Estado':'Entregado'}</th></tr>${o.items.map(i=>{const p=S.products.find(x=>x.id===i.pid);return`<tr><td>${esc(i.name)}</td><td>${fmt(i.qty)} ${esc(i.unit)}</td><td>${o.status==='pendiente'?!adv?'En espera':`<input class="eq" data-o="${esc(o.id)}" data-p="${esc(i.pid)}" type="number" min="0" max="${i.qty}" step="any" style="width:80px" value="${esc(eg(o.id,i,p))}"> <span class="mut">bodega: ${fmt(p?p.stock:0)}</span>`:o.status==='rechazado'?'—':fmt(i.ent??i.qty)+' '+esc(i.unit)}</td></tr>`}).join('')}</table>${o.status==='pendiente'&&adv?`<input class="rm" data-o="${esc(o.id)}" placeholder="Motivo del rechazo (opcional)" value="${esc(rzd[o.id]||'')}" style="width:100%;margin-top:8px"><button class="pri" data-conf="${esc(o.id)}" style="margin-top:6px">Confirmar entrega</button> <button data-rej="${esc(o.id)}" style="margin-top:6px;color:var(--red)">Rechazar pedido</button>`:o.status==='entregado'?`<button data-sheet="${esc(o.id)}" style="margin-top:6px">Descargar hoja de entrega</button>`:o.status==='rechazado'?`<p class="mut" style="margin:6px 0 0">Motivo: ${esc(o.rz||'sin motivo indicado')}</p>`:''}</details>`}).join('')};
   if(!fd)pdt=today();
+  const pvTabs=`<div class="chips" style="margin:0 0 12px">${[['','Pedidos'],['ent','Entregados']].map(([k,t])=>`<button data-pv="${k}" class="${pv===k?'on':''}" aria-pressed="${pv===k}">${t}</button>`).join('')}</div>`;
+  const hf=document.activeElement&&document.activeElement.id==='hq'?[document.activeElement.selectionStart]:null;
   const ae=document.activeElement,fo=ae&&(ae.id==='oq'?'oq':ae.classList.contains('dq')?ae.dataset.p:null),fs=fo==='oq'?ae.selectionStart:0;
-  $('t-ped').innerHTML=`<div class="card"><b>Pedidos por fecha</b>${adv?`<div class="chips">${['',...LOC].map(l=>`<button data-fl="${esc(l)}" class="${fl===l?'on':''}">${l?esc(l):'Todos'}</button>`).join('')}</div>`:`<div class="mut" style="margin:6px 0">${esc(myloc)}</div>`}${calHTML()}${adv?`<div class="row" style="margin:10px 0"><button id="xo">Descargar historial (Excel)</button><button id="co">Eliminar de m\u00e1s de 60 d\u00edas</button></div>`:''}<div class="mut" style="margin:8px 0">${fd?'Pedidos del '+esc(fd.split('-').reverse().join('/'))+'. Toca el d\u00eda otra vez para volver a los recientes.':'Recientes (30 d\u00edas) y pendientes. Toca un d\u00eda del calendario para ver solo ese d\u00eda.'}</div></div><div class="card${em?' emc':''}"><div class="chips"><button data-em="" class="${em?'':'on'}" aria-pressed="${!em}">Pedido normal</button><button data-em="1" class="${em?'on':''}" aria-pressed="${em}">🚨 Emergencia</button></div><b>${em?'Pedido de emergencia para hoy, ':'Nuevo pedido para '}${esc(new Date(pdt+'T00:00').toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'}))}</b><div class="row" style="margin:8px 0">${adv?`<select id="pl">${LOC.map(l=>`<option ${l===pl?'selected':''}>${esc(l)}</option>`).join('')}</select>`:`<input id="pl" value="${esc(myloc)}" disabled>`}<input id="pdt" type="date" value="${pdt}" disabled></div><input id="oq" type="search" enterkeyhint="next" autocomplete="off" placeholder="Buscar producto" aria-label="Buscar producto" value="${esc(oq)}"><div id="olist">${orderList()}</div><div class="row" style="margin-top:8px">${em?'':'<button id="rep">Repetir último pedido</button>'}<button class="pri" id="pgo">${em?'Enviar emergencia':'Enviar pedido'}</button></div></div><div class="card emc"><b>🚨 Pedidos de emergencia</b><div class="mut">Lo que a un local le faltó durante el día, aparte del pedido normal.</div>${cards(ords.filter(o=>o.em))||'<div class="mut" style="margin-top:8px">Sin pedidos de emergencia</div>'}</div><div class="card"><b>Pedidos del día a día</b>${cards(ords.filter(o=>!o.em))||'<div class="mut">Sin pedidos</div>'}</div>`;
+  $('t-ped').innerHTML=`<div class="card"><b>Pedidos por fecha</b>${adv?`<div class="chips">${['',...LOC].map(l=>`<button data-fl="${esc(l)}" class="${fl===l?'on':''}">${l?esc(l):'Todos'}</button>`).join('')}</div>`:`<div class="mut" style="margin:6px 0">${esc(myloc)}</div>`}${calHTML()}${adv?`<div class="row" style="margin:10px 0"><button id="xo">Descargar historial (Excel)</button><button id="co">Eliminar de m\u00e1s de 60 d\u00edas</button></div>`:''}<div class="mut" style="margin:8px 0">${fd?'Pedidos del '+esc(fd.split('-').reverse().join('/'))+'. Toca el d\u00eda otra vez para volver a los recientes.':'Toca un d\u00eda del calendario para ver todo lo de ese d\u00eda. Lo ya entregado est\u00e1 en Entregados.'}</div></div><div class="card${em?' emc':''}"><div class="chips"><button data-em="" class="${em?'':'on'}" aria-pressed="${!em}">Pedido normal</button><button data-em="1" class="${em?'on':''}" aria-pressed="${em}">🚨 Emergencia</button></div><b>${em?'Pedido de emergencia para hoy, ':'Nuevo pedido para '}${esc(new Date(pdt+'T00:00').toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'}))}</b><div class="row" style="margin:8px 0">${adv?`<select id="pl">${LOC.map(l=>`<option ${l===pl?'selected':''}>${esc(l)}</option>`).join('')}</select>`:`<input id="pl" value="${esc(myloc)}" disabled>`}<input id="pdt" type="date" value="${pdt}" disabled></div><input id="oq" type="search" enterkeyhint="next" autocomplete="off" placeholder="Buscar producto" aria-label="Buscar producto" value="${esc(oq)}"><div id="olist">${orderList()}</div><div class="row" style="margin-top:8px">${em?'':'<button id="rep">Repetir último pedido</button>'}<button class="pri" id="pgo">${em?'Enviar emergencia':'Enviar pedido'}</button></div></div><div class="card emc"><b>🚨 Pedidos de emergencia</b><div class="mut">Lo que a un local le faltó durante el día, aparte del pedido normal.</div>${cards(seen.filter(o=>o.em))||'<div class="mut" style="margin-top:8px">Sin pedidos de emergencia</div>'}</div><div class="card"><b>${fd?'Pedidos del día':'Pedidos por entregar'}</b>${cards(seen.filter(o=>!o.em))||'<div class="mut">Sin pedidos</div>'}</div>`;
+  if(pv)$('t-ped').innerHTML=pvTabs+histHTML();else $('t-ped').insertAdjacentHTML('afterbegin',pvTabs);
+  if(hf){const h=$('hq');if(h){h.focus();h.setSelectionRange(hf[0],hf[0])}}
   if(fo==='oq'){$('oq').focus();$('oq').setSelectionRange(fs,fs)}else if(fo){const d=[...document.querySelectorAll('.dq')].find(x=>x.dataset.p===fo);if(d){d.focus();const v=d.value;d.value='';d.value=v}}
   // excel
   $('t-fac').innerHTML=invCard()+synCard();
@@ -255,6 +272,30 @@ function calHTML(){
   for(let i=0;i<off;i++)c+='<span></span>';
   for(let d=1;d<=dim;d++){const ds=cy+'-'+String(cm+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');c+=`<button class="cal-d${ds===fd?' sel':''}${ds===today()?' tod':''}" data-day="${ds}" aria-label="${ds}">${d}${cnt[ds]?`<i class="${pen[ds]?'p':''}"></i>`:''}</button>`}
   return c+'</div>'}
+// ---------- Pedidos entregados: por mes, agrupados por día ----------
+let pv='',hq='',hopen='',hy=new Date().getFullYear(),hm=new Date().getMonth(),hst='',hrun=0;
+const hkey=()=>hy+'-'+String(hm+1).padStart(2,'0');
+const got=i=>i.ent??i.qty,short=o=>o.items.some(i=>got(i)<i.qty);
+// La cuenta del local ya recibe todos sus pedidos; bodega solo los últimos 30 días, así que el mes se pide aparte.
+async function loadHist(){
+  if(!db||lu){hst='';return}const k=hkey(),n=++hrun;hst='load';if($('hlist'))$('hlist').innerHTML=histList();
+  try{const r=await db.collection('orders').where('date','>=',k+'-01').where('date','<=',k+'-31').get();if(n!==hrun)return;
+    const ids=new Set(S.orders.map(x=>x.id));r.docs.forEach(d=>{if(!ids.has(d.id)){const x={...d.data(),id:d.id};S.arch.push(x);S.orders.push(x)}});hst=''}
+  catch(e){if(n!==hrun)return;hst='err'}
+  render()}
+function histList(){
+  const k=hkey(),w=norm(hq).split(/\s+/).filter(Boolean),L=role==='sol'?myloc:fl;
+  const a=S.orders.filter(o=>o.status==='entregado'&&o.date.startsWith(k)&&(!L||o.local===L)&&w.every(x=>norm(o.local+' '+o.items.map(i=>i.name).join(' ')).includes(x))).sort((x,y)=>y.date.localeCompare(x.date)||y.ts-x.ts);
+  const st=hst==='load'?'<p class="mut" role="status">Cargando el mes…</p>':hst==='err'?'<div class="card" role="status">No se pudo cargar el mes completo. <button id="hretry">Reintentar</button></div>':'';
+  if(!a.length)return st||`<div class="card mut">${w.length?'Ningún pedido entregado de este mes coincide con la búsqueda.':'No hay pedidos entregados en este mes.'}</div>`;
+  const days=new Map();a.forEach(o=>days.set(o.date,[...(days.get(o.date)||[]),o]));
+  const hr=t=>new Date(t).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',hour12:false});
+  return st+[...days].map(([d,os])=>`<div class="hd"><b>${d===today()?'Hoy, ':''}${esc(new Date(d+'T00:00').toLocaleDateString('es',{weekday:'long',day:'numeric'}).replace(',',''))}</b><span>${os.length} entregado${os.length>1?'s':''}</span></div>`+os.map(o=>{
+    const on=hopen===o.id,f=short(o),n=o.items.length;
+    return`<div class="ho${on?' on':''}"><button data-ho="${esc(o.id)}" aria-expanded="${on}"><b>${esc(o.local)}</b><span class="b ${f?'falt':'ok'}">${f?'Con faltantes':'Entregado'}</span><span class="mut">${o.em?'<b style="color:var(--red);font-size:inherit">Emergencia</b> · ':''}${o.saldo?'Saldo de otro pedido · ':''}${hr(o.ts)} · ${n} producto${n>1?'s':''}</span></button>${on?`<div class="hb"><div class="hl mut"><span>Producto</span><span>Pedido</span><span>Entregado</span></div>${o.items.map(i=>`<div class="hl"><b>${esc(i.name)}</b><span>${fmt(i.qty)} ${esc(i.unit)}</span><span class="${got(i)<i.qty?'no':''}">${fmt(got(i))} ${esc(i.unit)}</span></div>`).join('')}${o.dts?`<p class="mut" style="margin:4px 0 10px">Entregado el ${esc(new Date(o.dts).toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'}))} a las ${hr(o.dts)}</p>`:''}<button data-sheet="${esc(o.id)}">Descargar hoja de entrega</button></div>`:''}</div>`}).join('')).join('')}
+function histHTML(){
+  const n=new Date(),last=hy===n.getFullYear()&&hm===n.getMonth(),mn=new Date(hy,hm,1).toLocaleDateString('es',{month:'long',year:'numeric'});
+  return`<input id="hq" type="search" autocomplete="off" placeholder="Buscar producto${role==='sol'?'':' o local'}" aria-label="Buscar en pedidos entregados" value="${esc(hq)}"><div class="cal-h" style="margin:10px 0"><button data-hm="-1" aria-label="Mes anterior">‹</button><b>${esc(mn)}</b><button data-hm="1" aria-label="Mes siguiente" ${last?'disabled style="opacity:.35"':''}>›</button></div>${role==='sol'?'':`<div class="chips">${['',...LOC].map(l=>`<button data-fl="${esc(l)}" class="${fl===l?'on':''}">${l?esc(l):'Todos'}</button>`).join('')}</div>`}<div id="hlist">${histList()}</div>`}
 async function loadMonth(){if(!db||lu)return;const a=cy+'-'+String(cm+1).padStart(2,'0');try{const r=await db.collection('orders').where('date','>=',a+'-01').where('date','<=',a+'-31').get();const ids=new Set(S.orders.map(x=>x.id));let ch=0;r.docs.forEach(d=>{if(!ids.has(d.id)){const x={...d.data(),id:d.id};S.arch.push(x);S.orders.push(x);ch=1}});if(ch)render()}catch(e){}}
 const PAR={'Sal\u00f3n japon\u00e9s':'Japon\u00e9s','Sal\u00f3n Tanta':'Tanta','Sal\u00f3n Argentina':'Argentina'};
 const vis=(p,l)=>!p.locs||!p.locs.length||p.locs.includes(l)||(PAR[l]&&p.locs.includes(PAR[l]));
@@ -479,7 +520,11 @@ document.addEventListener('click',async e=>{
     await put('products',{...p,...r});msg('Producto actualizado');return}
   if(t.dataset.add){const p=S.products.find(x=>x.id===t.dataset.add);if(!p)return;const r=await askQty(p);if(!r)return;
     await put('products',{...p,stock:p.stock+r.q});await put('moves',{id:uid(),pid:p.id,type:'entrada',qty:r.q,ts:Date.now(),note:r.note||'Ingreso manual'});msg('Se agregaron '+fmt(r.q)+' '+p.unit+' a '+p.name);return}
-  if(t.dataset.t){tab=t.dataset.t;render();return}
+  if(t.dataset.t){tab=t.dataset.t;pv='';render();return}
+  if(t.dataset.pv!==undefined){pv=t.dataset.pv;hopen='';render();if(pv)loadHist();return}
+  if(t.dataset.hm){hm+=+t.dataset.hm;if(hm<0){hm=11;hy--}if(hm>11){hm=0;hy++}hopen='';render();loadHist();return}
+  if(t.dataset.ho){hopen=hopen===t.dataset.ho?'':t.dataset.ho;$('hlist').innerHTML=histList();const b=[...document.querySelectorAll('[data-ho]')].find(x=>x.dataset.ho===t.dataset.ho);if(b)b.focus({preventScroll:true});return}
+  if(t.id==='hretry'){loadHist();return}
   if(t.id==='newp'){tab='mov';render();const i=$('np');if(i){i.scrollIntoView();i.focus()}return}
   if(t.dataset.x!==undefined){inv.splice(+t.dataset.x,1);render();return}
   if(t.dataset.iok!==undefined){inv[+t.dataset.iok].s='ok';invMsg='';render();return}
@@ -565,6 +610,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('input',e=>{
   const T=e.target;if(T.classList.contains('dq')){draft[T.dataset.p]=T.value;const n=$('on');if(n)n.textContent=S.products.filter(p=>vis(p,pl)&&+draft[p.id]>0).length;return}
+  if(T.id==='hq'){hq=T.value;$('hlist').innerHTML=histList();return}
   if(T.id==='oq'){oq=T.value;$('olist').innerHTML=orderList();return}
   if(T.classList.contains('eq')){edr[T.dataset.o+'|'+T.dataset.p]=T.value;return}
   if(T.classList.contains('rm')){rzd[T.dataset.o]=T.value;return}
@@ -678,7 +724,7 @@ $('lReset').onclick=()=>doLogin(true);
       },e=>kick('Este usuario no tiene permiso ('+e.code+'). Avisa a bodega.')));
     });
     function start(l){
-      lu=l;db=mkDb(st,fs);dbReady=true;if(l){role='sol';myloc=l;pl=l;fl=l;tab='ped';sv()}
+      pv='';hq='';hopen='';hst='';hrun++;lu=l;db=mkDb(st,fs);dbReady=true;if(l){role='sol';myloc=l;pl=l;fl=l;tab='ped';sv()}
       showLogin(false);render();
       const cut=new Date(Date.now()-30*DAY).toLocaleDateString('en-CA');
       (l?['products','orders']:['products','moves','orders','syn']).forEach(col=>{const ref=col!=='orders'?db.collection(col):l?db.collection(col).where('local','==',l):db.collection(col).where('date','>=',cut);unsubs.push(ref.onSnapshot(s=>{const a=s.docs.map(d=>({...d.data(),id:d.id}));if(col==='orders'){const ids=new Set(a.map(x=>x.id));S.live=a;S.orders=[...a,...S.arch.filter(x=>!ids.has(x.id))]}else S[col]=a;if(col==='products')netOk=!(s.metadata&&s.metadata.fromCache);dbReady=true;render()},e=>{msg('No se pudieron leer los datos ('+e.code+'). Revisa las reglas de Firestore.')}))});
