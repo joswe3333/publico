@@ -150,7 +150,7 @@ img.brand{width:48px;height:48px;border-radius:50%;object-fit:cover;background:#
 <section id="t-imp" class="hide"></section>
 </main>
 <script>
-const S={products:[],moves:[],orders:[],arch:[],live:[],syn:[],fav:{},usr:[],eq:{}};let oq='',of='';let db=null,tab='stock',lead=7,q='',msgTxt='';
+const S={pron:[],products:[],moves:[],orders:[],arch:[],live:[],syn:[],fav:{},usr:[],eq:{}};let oq='',of='';let db=null,tab='stock',lead=7,q='',msgTxt='';
 const LOC=['Tanta','Japonés','Argentina','Dulce luna','Salón japonés','Salón Tanta','Salón Argentina'];
 const today=()=>new Date().toLocaleDateString('en-CA');
 let em=false; // true = el pedido que se está armando es de emergencia
@@ -159,7 +159,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const DAY=864e5;
-try{const l=JSON.parse(localStorage.getItem('inv')||'null');if(l){S.products=l.products||[];S.moves=l.moves||[];S.orders=l.orders||[];S.syn=l.syn||[];S.fav=l.fav||{}}lead=+localStorage.getItem('lead')||7}catch(e){}
+try{const l=JSON.parse(localStorage.getItem('inv')||'null');if(l){S.products=l.products||[];S.moves=l.moves||[];S.orders=l.orders||[];S.pron=l.pron||[];S.syn=l.syn||[];S.fav=l.fav||{}}lead=+localStorage.getItem('lead')||7}catch(e){}
 function persist(){if(db)return;try{localStorage.setItem('inv',JSON.stringify(S))}catch(e){}}
 function put(col,o){
   if((col==='moves'||col==='orders')&&!o.by)o={...o,by:who()};
@@ -214,9 +214,13 @@ function render(){
   <div class="card tw"><b>Historial reciente</b><table><tr><th>Fecha</th><th>Producto</th><th>Cant.</th><th>Nota</th><th>Usuario</th></tr>${hist||'<tr><td colspan="4" class="mut">Sin movimientos</td></tr>'}</table></div>`;
   IDS.forEach((i,k)=>{if(keep[k]!=null&&keep[k]!=='')$(i).value=keep[k]});if(fid&&IDS.includes(fid)&&$(fid))$(fid).focus();
   // pronóstico
+  const pf=document.activeElement&&document.activeElement.id==='pm-t'?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
   const pr=rows.slice().sort((a,b)=>a.c.days-b.c.days);
   $('t-pro').innerHTML=`<div class="card"><div class="row"><label class="mut" style="flex:2 1 200px">Días de reposición (lead time)</label><input id="lead" type="number" min="1" value="${lead}"></div><div class="mut" style="margin-top:6px">Crítico = stock en 0, bajo el mínimo o con cobertura menor al lead time, según el promedio de salidas de los últimos 30 días.</div><button id="shop" style="margin-top:8px">Descargar lista de compra sugerida</button></div>
   <div class="card tw"><table><tr><th>Producto</th><th>Stock</th><th>Salida/día</th><th>Cobertura</th><th>Próx. 7 d</th><th>Próx. 30 d</th><th>Reponer</th><th>Estado</th></tr>${pr.map(({p,c})=>`<tr><td>${esc(p.name)}</td><td>${fmt(p.stock)}</td><td>${fmt(c.daily)}</td><td>${dfmt(c.days)}</td><td>${fmt(c.f7)}</td><td>${fmt(c.f30)}</td><td><b>${c.sug?fmt(c.sug):'—'}</b></td><td><span class="b ${c.st}">${lab[c.st]}</span></td></tr>`).join('')||'<tr><td colspan="8" class="mut">Sin datos</td></tr>'}</table></div><div class="card"><b>Entregas por local (30 días)</b>${locBars()}</div><div class="card"><b>Productos que más salen (30 días)</b>${topBars()}</div>`;
+  const pt=`<div class="chips" style="margin:0 0 12px">${[['','Automático'],['mas','Ingreso masivo']].map(([k,t])=>`<button data-ppv="${k}" class="${ppv===k?'on':''}" aria-pressed="${ppv===k}">${t}</button>`).join('')}</div>`;
+  if(ppv)$('t-pro').innerHTML=pt+pronHTML();else $('t-pro').insertAdjacentHTML('afterbegin',pt);
+  if(pf){const x=$('pm-t');if(x){x.focus();x.setSelectionRange(pf[0],pf[1])}}
   // pedidos
   const cut30=new Date(Date.now()-30*DAY).toLocaleDateString('en-CA');const ords=S.orders.filter(o=>(fd?o.date===fd:(o.date>=cut30||o.status==='pendiente'))&&(!fl||o.local===fl)&&(adv||o.local===myloc)).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
   // Sin un día elegido, los entregados van en su propia pantalla.
@@ -272,6 +276,91 @@ function calHTML(){
   for(let i=0;i<off;i++)c+='<span></span>';
   for(let d=1;d<=dim;d++){const ds=cy+'-'+String(cm+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');c+=`<button class="cal-d${ds===fd?' sel':''}${ds===today()?' tod':''}" data-day="${ds}" aria-label="${ds}">${d}${cnt[ds]?`<i class="${pen[ds]?'p':''}"></i>`:''}</button>`}
   return c+'</div>'}
+// ---------- Pronóstico de pedidos: ingreso masivo por semana ----------
+// Un documento por semana y local: {id, wk:'lunes', local, items:[{pid,name,unit,qty}]}
+const isoD=d=>d.toLocaleDateString('en-CA'),monday=(n=0)=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7+7*n);return isoD(d)};
+const addD=(k,n)=>{const d=new Date(k+'T12:00');d.setDate(d.getDate()+n);return isoD(d)};
+let ppv='',pwk=monday(1),pm=null,ptx='',ploc='',pmsg='';
+const lkey=t=>norm(t).replace(/[^a-z ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' '),locOf=t=>LOC.find(l=>lkey(l)===lkey(t))||'';
+const wkTxt=k=>{const f=d=>new Date(d+'T12:00').toLocaleDateString('es',{day:'numeric',month:'short'});return f(k)+' al '+f(addD(k,6))};
+function pnum(v){if(typeof v==='number')return v;let t=String(v??'').trim();if(!/^[\d.,]+$/.test(t))return NaN;
+  if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');else if(/^[1-9]\d{0,2}(\.\d{3})+$/.test(t))t=t.replace(/\./g,'');return parseFloat(t)}
+// Tabla: columnas por local, o Producto/Local/Cantidad, o Producto/Cantidad para el local elegido.
+function parseTable(a,def){
+  const rows=[],bad=[],hi=a.findIndex(r=>r.some(c=>/^productos?$/.test(norm(c))));
+  const H=hi<0?[]:a[hi].map(norm),cp=hi<0?0:H.findIndex(c=>/^productos?$/.test(c)),cu=H.indexOf('unidad'),cl=H.indexOf('local'),cq=hi<0?-1:H.findIndex(c=>/^(cantidad|pronostico|total)$/.test(c));
+  const L=hi<0?[]:a[hi].map((c,i)=>[locOf(c),i]).filter(x=>x[0]);
+  if(hi>=0&&!L.length&&cq<0)return{rows,bad,err:'No encontré las columnas de los locales ni la de Cantidad. Usa la plantilla.'};
+  for(const r of a.slice(hi+1)){const n=String(r[cp]??'').trim();if(!n)continue;const u=cu<0?'':String(r[cu]??'').trim();
+    const add=(l,v)=>{if(v===undefined||v===null||String(v).trim()==='')return;const q=pnum(v);if(q===0)return;if(!l||!(q>0))bad.push(n+' ('+(l||'sin local')+': '+v+')');else rows.push({local:l,n,q,u})};
+    if(L.length)L.forEach(([l,i])=>add(l,r[i]));
+    else{const v=hi<0?r.slice(1).find(x=>pnum(x)>=0):r[cq];if(v===undefined)bad.push(n);else add(cl<0?def:locOf(r[cl]),v)}}
+  return{rows,bad}}
+// Texto escrito a mano: "Tomate 10 kg" o "10 kg de tomate"; una línea con el nombre de un local cambia el local.
+function parseText(t,def){
+  if(t.includes('\t'))return parseTable(t.split(/\r?\n/).filter(x=>x.trim()).map(x=>x.split('\t')),def);
+  const rows=[],bad=[];let l=def;const U='(?:\\s*([a-záéíóúñ]+)\\.?)?';
+  for(const raw of t.split(/\r?\n/)){const x=raw.replace(/^[\s•*\-–]+/,'').trim();if(!x)continue;
+    const nl=locOf(x);if(nl){l=nl;continue}
+    let n='',q=NaN,u='',m=x.match(new RegExp('^(.*?[a-záéíóúñ)].*?)[\\s:=\\-–]+([\\d.,]+)'+U+'$','i'));
+    if(m&&(!m[3]||STOP.has(norm(m[3])))){n=m[1];q=pnum(m[2]);u=m[3]||''}
+    else if((m=x.match(/^([\d.,]+)\s*(\S+)(?:\s+(.*))?$/))){q=pnum(m[1]);if(m[3]&&STOP.has(norm(m[2]))){u=m[2];n=m[3].replace(/^de\s+/i,'')}else n=(m[2]+' '+(m[3]||'')).trim()}
+    if(!n||!(q>0)||!l)bad.push(x+(n&&q>0?' (falta el local)':''));else rows.push({local:l,n:n.replace(/[\s:]+$/,''),q,u})}
+  return{rows,bad}}
+function pmLoad(p){pmsg='';
+  if(p.err||!p.rows.length){pm=null;pmsg=p.err||(p.bad.length?'No pude leer cantidades. Revisa: '+p.bad.slice(0,5).join(', '):'No hay cantidades para cargar.');return}
+  const names=new Map();p.rows.forEach(r=>{const k=norm(r.n);if(!names.has(k)){const a=linkLine(r.n);names.set(k,{n:r.n,id:a.id,s:a.s,o:a.s})}});
+  pm={rows:p.rows,bad:p.bad,names}}
+const pmAgg=()=>{const m=new Map();pm.rows.forEach(r=>{const x=pm.names.get(norm(r.n));if(x.s!=='ok'||x.id==='skip')return;const k=r.local+'|'+x.id;m.set(k,(m.get(k)||0)+r.q)});return m};
+const pbad=()=>{const o=new Set();pm.rows.forEach(r=>{const x=pm.names.get(norm(r.n));if(x.s==='ok'&&x.id!=='skip'&&unitBad({id:x.id,u:r.u}))o.add(r.n+' viene en '+r.u+' y en stock está en '+S.products.find(p=>p.id===x.id).unit)});return[...o]};
+function pronRows(){
+  const end=addD(pwk,6),del={},m=new Map();
+  S.orders.forEach(o=>{if(o.status==='entregado'&&o.date>=pwk&&o.date<=end)o.items.forEach(i=>{const k=o.local+'|'+i.pid;del[k]=(del[k]||0)+got(i)})});
+  S.pron.filter(o=>o.wk===pwk).forEach(o=>o.items.forEach(i=>{const p=S.products.find(x=>x.id===i.pid),a=m.get(i.pid)||{pid:i.pid,name:p?p.name:i.name+' (eliminado)',unit:p?p.unit:i.unit,stock:p?p.stock:0,q:0,left:0,d:0,L:[]},e=del[o.local+'|'+i.pid]||0;
+    a.q+=i.qty;a.d+=e;a.left+=Math.max(0,i.qty-e);a.L.push([o.local,i.qty]);m.set(i.pid,a)}));
+  return[...m.values()].map(a=>({...a,L:a.L.sort((x,y)=>LOC.indexOf(x[0])-LOC.indexOf(y[0])),need:Math.max(0,Math.round((a.left-a.stock)*100)/100)})).sort((a,b)=>(b.need>0)-(a.need>0)||a.name.localeCompare(b.name))}
+function pronHTML(){
+  const wk=`<div class="cal-h" style="margin:0 0 10px;text-transform:none"><button data-pw="-7" aria-label="Semana anterior">‹</button><b>Semana del ${esc(wkTxt(pwk))}</b><button data-pw="7" aria-label="Semana siguiente">›</button></div>`,ms=pmsg?`<div class="card" role="status">${esc(pmsg)}</div>`:'';
+  if(pm){
+    const N=[...pm.names.entries()],pend=N.filter(([,x])=>x.o!=='ok'),left=N.filter(([,x])=>x.s!=='ok').length,ag=pmAgg(),by=new Map(),ub=pbad();
+    ag.forEach((q,k)=>{const[l,id]=k.split('|');by.set(id,[...(by.get(id)||[]),[l,q]])});
+    const ops=S.products.slice().sort((a,b)=>a.name.localeCompare(b.name));
+    return wk+ms+`<div class="card"><b>Revisa antes de guardar</b><p class="mut">Se guardará para la semana del ${esc(wkTxt(pwk))}. Si un local ya tenía cantidad para un producto, se reemplaza por la nueva.</p>${pm.bad.length?`<p style="color:var(--red)">No se cargará, porque no se entendió: ${esc(pm.bad.slice(0,10).join(', '))}${pm.bad.length>10?' y '+(pm.bad.length-10)+' más':''}</p>`:''}${ub.length?`<p style="color:var(--amb)">Ojo con las unidades: ${esc(ub.slice(0,8).join('; '))}</p>`:''}${pend.length?`<p><b>${left?left+' nombre'+(left>1?'s':'')+' por asociar':'Nombres asociados'}</b></p>`+pend.map(([k,x])=>`<div style="border-top:1px solid var(--bd);padding:10px 0"><div style="margin-bottom:6px">${esc(x.n)} ${x.s==='ok'?'<span class="b ok">Listo</span>':`<span class="b low">${x.id?'Confirmar':'Elegir'}</span>`}</div><div class="row"><select data-pn="${esc(k)}" aria-label="Producto para ${esc(x.n)}"><option value="">Elige el producto…</option><option value="skip" ${x.id==='skip'?'selected':''}>No cargar</option>${ops.map(p=>`<option value="${esc(p.id)}" ${p.id===x.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>${x.s!=='ok'&&x.id?`<button data-pok="${esc(k)}">Es correcto</button>`:''}</div></div>`).join(''):''}<div class="row" style="margin-top:10px"><button id="pm-x">Cancelar</button><button class="pri" id="pm-ok" ${left||!ag.size?'disabled style="opacity:.5"':''}>Guardar pronóstico</button></div></div>
+    <div class="card tw"><b>${by.size} producto${by.size===1?'':'s'}</b><table><tr><th>Producto</th><th>Total</th><th>Por local</th></tr>${[...by].map(([id,L])=>{const p=S.products.find(x=>x.id===id);return p?`<tr><td>${esc(p.name)}</td><td><span><b>${fmt(L.reduce((a,x)=>a+x[1],0))}</b> ${esc(p.unit)}</span></td><td style="white-space:normal">${L.map(([l,q])=>esc(l)+' '+fmt(q)).join(' · ')}</td></tr>`:''}).join('')}</table></div>`}
+  const R=pronRows(),nd=R.filter(x=>x.need>0).length;
+  return wk+ms+`<div class="card"><b>Cargar pronóstico desde Excel</b><p class="mut">La plantilla trae todos tus productos y una columna por local. Llena las cantidades de la semana y súbela.</p><div class="row"><button id="pm-tpl">Descargar plantilla</button><input id="pm-f" type="file" accept=".xlsx,.xls,.csv" aria-label="Subir pronóstico"></div></div>
+  <div class="card"><b>O pega una lista</b><p class="mut">Un producto por línea, por ejemplo "Tomate 10 kg". También puedes escribir el nombre de un local en una línea y debajo sus productos.</p><select id="pm-l" aria-label="Local de la lista" style="width:100%;margin-bottom:8px"><option value="">Elige el local…</option>${LOC.map(l=>`<option ${l===ploc?'selected':''}>${esc(l)}</option>`).join('')}</select><textarea id="pm-t" rows="6" aria-label="Lista de productos" placeholder="Tomate 10 kg&#10;Limón 5 kg" style="width:100%;font:inherit;font-size:16px;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px">${esc(ptx)}</textarea><button class="pri" id="pm-go" style="margin-top:8px">Revisar lista</button></div>
+  <div class="card tw"><b>Pronóstico de la semana</b>${R.length?`<p class="mut">${nd?nd+' producto'+(nd>1?'s':'')+' con stock insuficiente.':'El stock alcanza para todo lo pronosticado.'} Falta = lo que queda por entregar de esta semana menos el stock de hoy.</p><table><tr><th>Producto</th><th>Pronóstico</th><th>Entregado</th><th>Stock</th><th>Falta</th><th></th></tr>${R.map(x=>`<tr><td>${esc(x.name)}<div class="mut" style="white-space:normal;font-weight:400">${x.L.map(([l,q])=>esc(l)+' '+fmt(q)).join(' · ')}</div></td><td><span><b>${fmt(x.q)}</b> ${esc(x.unit)}</span></td><td>${fmt(x.d)}</td><td>${fmt(x.stock)}</td><td>${x.need?`<span class="b crit">${fmt(x.need)} ${esc(x.unit)}</span>`:'<span class="b ok">Alcanza</span>'}</td><td><button data-pdel="${esc(x.pid)}" aria-label="Quitar ${esc(x.name)} del pronóstico">Quitar</button></td></tr>`).join('')}</table><div class="row" style="margin-top:10px"><button id="pm-xls">Descargar en Excel</button><button id="pm-del" style="color:var(--red)">Borrar esta semana</button></div>`:'<p class="mut">Todavía no hay pronóstico para esta semana.</p>'}</div>`}
+async function pmSave(){
+  const ag=pmAgg(),by={};ag.forEach((q,k)=>{const[l,id]=k.split('|');(by[l]=by[l]||{})[id]=Math.round(q*1000)/1000});
+  for(const l in by){const id=pwk+'_'+lkey(l).replace(/ /g,'-'),old=S.pron.find(x=>x.id===id),keep=(old?old.items:[]).filter(i=>!(i.pid in by[l]));
+    await put('pron',{id,wk:pwk,local:l,ts:Date.now(),items:[...keep,...Object.entries(by[l]).map(([pid,qty])=>{const p=S.products.find(x=>x.id===pid);return{pid,name:p.name,unit:p.unit||'',qty}})]})}
+  // Los nombres asociados a mano quedan como sinónimos, igual que en las facturas.
+  const seen=new Set();for(const x of pm.names.values()){const k=clean(x.n);if(x.o==='ok'||x.id==='skip'||!k||seen.has(k))continue;seen.add(k);const old=S.syn.find(y=>y.k===k),p=S.products.find(y=>y.id===x.id);
+    if(p&&(old?old.pid!==p.id:k!==clean(p.name)))await put('syn',old?{...old,pid:p.id,raw:x.n}:{id:uid(),k,pid:p.id,raw:x.n})}
+  pm=null;ptx='';pmsg='Pronóstico guardado para la semana del '+wkTxt(pwk)+'.';render();scrollTo(0,0)}
+async function pronDel(ids){for(const o of S.pron.filter(o=>o.wk===pwk)){const it=ids?o.items.filter(i=>!ids.includes(i.pid)):[];if(it.length===o.items.length)continue;
+  if(it.length)await put('pron',{...o,items:it});else{if(db)await db.collection('pron').doc(o.id).delete();S.pron=S.pron.filter(x=>x.id!==o.id)}}persist();render()}
+document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t||role==='sol'||lu)return;const d=t.dataset;
+  if(d.ppv!==undefined){ppv=d.ppv;pmsg='';render()}
+  else if(d.pw){pwk=addD(pwk,+d.pw);pmsg='';render()}
+  else if(d.pok!==undefined){pm.names.get(d.pok).s='ok';render()}
+  else if(t.id==='pm-go'){pmLoad(parseText(ptx,ploc));render();scrollTo(0,0)}
+  else if(t.id==='pm-x'){pm=null;pmsg='';render()}
+  else if(t.id==='pm-ok'){t.disabled=true;await pmSave()}
+  else if(t.id==='pm-tpl'){const q={};S.pron.filter(o=>o.wk===pwk).forEach(o=>o.items.forEach(i=>q[o.local+'|'+i.pid]=i.qty));
+    const ws=XLSX.utils.aoa_to_sheet([['Producto','Unidad',...LOC],...S.products.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>[p.name,p.unit||'',...LOC.map(l=>q[l+'|'+p.id]??null)])]);ws['!cols']=[{wch:32},{wch:10},...LOC.map(()=>({wch:16}))];
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Pronóstico');save('pronostico_'+pwk+'.xlsx',wb)}
+  else if(t.id==='pm-xls'){const ws=XLSX.utils.json_to_sheet(pronRows().map(x=>({Producto:x.name,Unidad:x.unit,...Object.fromEntries(LOC.map(l=>[l,(x.L.find(y=>y[0]===l)||[])[1]??''])),Total:x.q,Entregado:x.d,Stock:x.stock,Falta:x.need})));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Pronóstico');save('resumen_pronostico_'+pwk+'.xlsx',wb)}
+  else if(t.id==='pm-del'){if(await ask('Se borrará todo el pronóstico de la semana del '+wkTxt(pwk)+'.','Borrar'))pronDel()}
+  else if(d.pdel){const x=pronRows().find(y=>y.pid===d.pdel);if(x&&await ask('¿Quitar '+x.name+' del pronóstico de esta semana?','Quitar'))pronDel([d.pdel])}
+});
+document.addEventListener('input',e=>{if(e.target.id==='pm-t')ptx=e.target.value;else if(e.target.id==='pm-l')ploc=e.target.value});
+document.addEventListener('change',async e=>{const T=e.target;
+  if(T.dataset.pn!==undefined){const x=pm.names.get(T.dataset.pn);x.id=T.value;x.s=T.value?'ok':'';render();return}
+  if(T.id==='pm-f'&&T.files[0]){try{const wb=XLSX.read(await T.files[0].arrayBuffer());pmLoad(parseTable(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''}),ploc))}catch(x){pm=null;pmsg='No se pudo leer el archivo.'}T.value='';render();scrollTo(0,0)}
+});
 // ---------- Avisos al teléfono cuando un local hace un pedido ----------
 const AV=''; // dirección del servicio de avisos (carpeta /avisos); vacío = función apagada
 let avOn=false,avBusy=false,avMsg='';
@@ -365,6 +454,8 @@ async function mergeProd(T,src){
     const mp=new Map();
     o.items.forEach(i=>{const pid=ids.has(i.pid)?T.id:i.pid,k=mp.get(pid);if(k){k.qty+=i.qty;if(i.ent!=null)k.ent=(k.ent||0)+i.ent}else mp.set(pid,{...i,pid,name:pid===T.id?T.name:i.name})});
     await put('orders',{...o,items:[...mp.values()]})}
+  for(const o of S.pron.filter(o=>o.items.some(i=>ids.has(i.pid)))){
+    const mp=new Map();o.items.forEach(i=>{const pid=ids.has(i.pid)?T.id:i.pid,k=mp.get(pid);if(k)k.qty+=i.qty;else mp.set(pid,{...i,pid,name:pid===T.id?T.name:i.name})});await put('pron',{...o,items:[...mp.values()]})}
   for(const x of S.syn.filter(x=>ids.has(x.pid)))await put('syn',{...x,pid:T.id});
   for(const l of LOC){const f=S.fav[l]||{},k=src.map(x=>x.id).filter(i=>i in f);if(k.length)setFav(l,{[T.id]:!!f[T.id]||k.some(i=>f[i])})}
   const have=new Set(S.syn.map(x=>x.k));
@@ -746,7 +837,7 @@ $('lReset').onclick=()=>doLogin(true);
     fbAuth=au.getAuth(fbApp);FX={...ap,...au,...st,fs};
     au.onAuthStateChanged(fbAuth,u=>{
       unsubs.forEach(f=>f());unsubs=[];lu=null;
-      if(!u){db=null;dbReady=false;role=null;myloc='';fl='';pl=LOC[0];draft={};sv();gs={step:'role',msg:''};S.products=[];S.moves=[];S.orders=[];S.syn=[];S.arch=[];S.fav={};S.usr=[];S.eq={};rulesOk=null;
+      if(!u){db=null;dbReady=false;role=null;myloc='';fl='';pl=LOC[0];draft={};sv();gs={step:'role',msg:''};S.products=[];S.moves=[];S.orders=[];S.pron=[];pm=null;ptx='';pmsg='';S.syn=[];S.arch=[];S.fav={};S.usr=[];S.eq={};rulesOk=null;
         showLogin(true,outMsg||'Entra con el usuario de tu local o con la cuenta de la empresa.');outMsg='';loadAcc();render();return}
       window.__who=u.email;
       if(!u.email.endsWith(LDOM)){start(null);return}
@@ -765,7 +856,7 @@ $('lReset').onclick=()=>doLogin(true);
       if(!l&&new URLSearchParams(location.search).get('t')==='ped')tab='ped';
       showLogin(false);render();avStart(l);
       const cut=new Date(Date.now()-30*DAY).toLocaleDateString('en-CA');
-      (l?['products','orders']:['products','moves','orders','syn']).forEach(col=>{const ref=col!=='orders'?db.collection(col):l?db.collection(col).where('local','==',l):db.collection(col).where('date','>=',cut);unsubs.push(ref.onSnapshot(s=>{const a=s.docs.map(d=>({...d.data(),id:d.id}));if(col==='orders'){const ids=new Set(a.map(x=>x.id));S.live=a;S.orders=[...a,...S.arch.filter(x=>!ids.has(x.id))]}else S[col]=a;if(col==='products')netOk=!(s.metadata&&s.metadata.fromCache);dbReady=true;render()},e=>{msg('No se pudieron leer los datos ('+e.code+'). Revisa las reglas de Firestore.')}))});
+      (l?['products','orders']:['products','moves','orders','syn','pron']).forEach(col=>{const ref=col==='pron'?db.collection(col).where('wk','>=',new Date(Date.now()-90*DAY).toLocaleDateString('en-CA')):col!=='orders'?db.collection(col):l?db.collection(col).where('local','==',l):db.collection(col).where('date','>=',cut);unsubs.push(ref.onSnapshot(s=>{const a=s.docs.map(d=>({...d.data(),id:d.id}));if(col==='orders'){const ids=new Set(a.map(x=>x.id));S.live=a;S.orders=[...a,...S.arch.filter(x=>!ids.has(x.id))]}else S[col]=a;if(col==='products')netOk=!(s.metadata&&s.metadata.fromCache);dbReady=true;render()},e=>{msg('No se pudieron leer los datos ('+e.code+'). Revisa las reglas de Firestore.')}))});
       unsubs.push(db.collection('config').doc('favoritos').onSnapshot(d=>{S.fav=d;render()},e=>msg('No se pudieron leer los favoritos ('+e.code+')')));
       if(!l){unsubs.push(db.collection('usuarios').onSnapshot(s=>{S.usr=s.docs.map(d=>({...d.data(),id:d.id}));render()},()=>{}));unsubs.push(db.collection('config').doc('equipo').onSnapshot(d=>{S.eq=d;render()},()=>{}));checkRules()}
     }
