@@ -735,10 +735,13 @@ service cloud.firestore {
 // Mira la base sin sesión: con las reglas nuevas se lee "accesos" y nada más.
 async function anon(f){const a=FX.initializeApp(FB,'x'+uid());try{return await f(a)}finally{FX.deleteApp(a).catch(()=>{})}}
 async function checkRules(){try{rulesOk=await anon(async a=>{const f=FX.getFirestore(a),g=n=>FX.getDocFromServer(FX.doc(f,...BASE,'config',n)).then(()=>true,e=>{if(e.code==='permission-denied')return false;throw e});return await g('accesos')&&!await g('pin')})}catch(e){rulesOk=null}render()}
-const genPass=()=>{const A='abcdefghjkmnpqrstuvwxyz23456789';return[...crypto.getRandomValues(new Uint8Array(8))].map(x=>A[x%A.length]).join('')};
+const pinMalo=p=>/^(\d)\1+$/.test(p)||'01234567890'.includes(p)||'09876543210'.includes(p)||/^(\d\d)\1\1$/.test(p)||/^(\d{3})\1$/.test(p);
+const genPass=()=>{for(;;){const a=crypto.getRandomValues(new Uint32Array(1))[0];if(a>=4294000000)continue;const p=String(a%1000000).padStart(6,'0');if(!pinMalo(p))return p}};
+// Las cuentas con PIN llevan "-pin-" en su correo interno; las antiguas siguen entrando con su contraseña.
+const esPin=e=>/-pin-[^@]*@/.test(e||'');
 // Crea la cuenta del local (o una nueva si cambia la contraseña) y deja sin acceso a la anterior.
 async function mkUser(l,pass){
-  const email=norm(l).replace(/[^a-z]+/g,'-')+'-'+uid().slice(-5)+LDOM;
+  const email=norm(l).replace(/[^a-z]+/g,'-')+'-pin-'+uid().slice(-5)+LDOM;
   const id=await anon(async a=>{const au=FX.initializeAuth(a,{persistence:FX.inMemoryPersistence});return(await FX.createUserWithEmailAndPassword(au,email,pass)).user.uid});
   const d=(...x)=>FX.doc(FX.fs,...BASE,...x),b=FX.writeBatch(FX.fs);
   S.usr.filter(u=>u.local===l).forEach(u=>b.delete(d('usuarios',u.id)));
@@ -749,13 +752,14 @@ async function rmUser(l){const d=(...x)=>FX.doc(FX.fs,...BASE,...x),b=FX.writeBa
 const uErr=e=>({'auth/operation-not-allowed':'Firebase tiene desactivada la creación de cuentas con correo.','auth/admin-restricted-operation':'Firebase tiene desactivada la creación de cuentas.','auth/weak-password':'La contraseña es muy corta.','auth/network-request-failed':'Sin conexión a internet.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.','permission-denied':'Falta publicar las reglas en Firebase.'}[e.code]||'Error: '+(e.code||e.message));
 function usrCard(){
   if(lu)return'';const has=l=>S.usr.some(u=>u.local===l),n=LOC.filter(l=>!has(l)).length;
-  return`<div class="card"><b>Usuarios de los locales</b><p class="mut">Cada local entra con su contraseña y solo ve sus propios pedidos.</p>`+(rulesOk===true?'':rulesOk===null?'<p class="mut">No se pudieron comprobar las reglas de Firebase. <button id="u-chk">Comprobar</button></p>':`<p><span class="b crit">Falta un paso</span></p><ol class="mut" style="padding-left:20px"><li>Toca "Copiar reglas".</li><li>En Firebase abre Firestore → Reglas, borra lo que hay, pega y toca "Publicar".</li><li>Vuelve aquí y toca "Ya las publiqué" (pueden tardar un minuto).</li></ol><div class="row"><button class="pri" id="u-cp">Copiar reglas</button><a href="https://console.firebase.google.com/project/finanzas-50168/firestore/rules" target="_blank" rel="noopener" style="color:var(--ac)">Abrir Firebase</a><button id="u-chk">Ya las publiqué</button></div>`)
-  +(rulesOk?`${n?`<div class="row"><button class="pri" id="u-all">Crear ${n===LOC.length?'los '+n+' usuarios':n===1?'el usuario que falta':'los '+n+' que faltan'}</button></div>`:''}<div class="tw" style="margin-top:8px"><table><tr><th>Local</th><th>Usuario</th><th></th></tr>${LOC.map(l=>`<tr><td>${esc(l)}</td><td>${has(l)?'<span class="b ok">Activo</span>':'<span class="b low">Sin crear</span>'}</td><td>${has(l)?`<button data-unew="${esc(l)}">Nueva contraseña</button> <button data-urm="${esc(l)}" style="color:var(--red)">Quitar</button>`:`<button data-unew="${esc(l)}">Crear</button>`}</td></tr>`).join('')}</table></div>`:'')+'</div>'}
+  return`<div class="card"><b>Usuarios de los locales</b><p class="mut">Cada local entra con su PIN de 6 números y solo ve sus propios pedidos.</p>`+(rulesOk===true?'':rulesOk===null?'<p class="mut">No se pudieron comprobar las reglas de Firebase. <button id="u-chk">Comprobar</button></p>':`<p><span class="b crit">Falta un paso</span></p><ol class="mut" style="padding-left:20px"><li>Toca "Copiar reglas".</li><li>En Firebase abre Firestore → Reglas, borra lo que hay, pega y toca "Publicar".</li><li>Vuelve aquí y toca "Ya las publiqué" (pueden tardar un minuto).</li></ol><div class="row"><button class="pri" id="u-cp">Copiar reglas</button><a href="https://console.firebase.google.com/project/finanzas-50168/firestore/rules" target="_blank" rel="noopener" style="color:var(--ac)">Abrir Firebase</a><button id="u-chk">Ya las publiqué</button></div>`)
+  +(rulesOk?`${n?`<div class="row"><button class="pri" id="u-all">Crear ${n===LOC.length?'los '+n+' usuarios':n===1?'el usuario que falta':'los '+n+' que faltan'}</button></div>`:''}${(k=>k?`<div class="row" style="margin-top:8px"><button class="pri" id="u-pin">${k===1?'Pasar a PIN el local que falta':'Pasar '+k+' locales a PIN'}</button></div>`:'')(LOC.filter(sinPin).length)}<div class="tw" style="margin-top:8px"><table><tr><th>Local</th><th>Usuario</th><th></th></tr>${LOC.map(l=>`<tr><td>${esc(l)}</td><td>${has(l)?(sinPin(l)?'<span class="b low">Con contraseña</span>':'<span class="b ok">Activo</span>'):'<span class="b low">Sin crear</span>'}</td><td>${has(l)?`<button data-unew="${esc(l)}">${sinPin(l)?'Crear PIN':'Nuevo PIN'}</button> <button data-urm="${esc(l)}" style="color:var(--red)">Quitar</button>`:`<button data-unew="${esc(l)}">Crear</button>`}</td></tr>`).join('')}</table></div>`:'')+'</div>'}
 function box(html){const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:16px;overflow:auto';d.innerHTML='<div class="card" style="max-width:440px;width:100%;margin:0">'+html+'</div>';document.body.appendChild(d);return d}
-function askPass(l){return new Promise(res=>{const d=box(`<b>Contraseña para ${esc(l)}</b><p class="mut">Usa esta o escribe otra de al menos 8 caracteres.</p><input id="up" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%" value="${genPass()}"><div class="row" style="margin-top:10px"><button id="up-n">Cancelar</button><button class="pri" id="up-y">Guardar</button></div>`),i=d.querySelector('#up');
-  d.querySelector('#up-n').onclick=()=>{d.remove();res('')};d.querySelector('#up-y').onclick=()=>{const v=i.value.trim();if(v.length<8){i.focus();return}d.remove();res(v)}})}
-function showPass(a,err){const url=location.origin+location.pathname,txt=a.map(([l,p])=>l+'\nContraseña: '+p).join('\n\n');
-  const d=box(`<b>${a.length?'Contraseñas creadas':'No se creó ningún usuario'}</b>${err?`<p style="color:var(--red)">${esc(err)}</p>`:''}${a.length?`<p class="mut">Cópialas ahora: después no se pueden volver a ver, solo cambiar.</p><table>${a.map(([l,p])=>`<tr><td>${esc(l)}</td><td><b>${esc(p)}</b></td></tr>`).join('')}</table>`:''}<div class="row" style="margin-top:10px">${a.length?'<button class="pri" id="sp-c">Copiar</button>':''}<button id="sp-x">Cerrar</button></div>`);
+const sinPin=l=>S.usr.some(u=>u.local===l&&!esPin(u.email));
+function askPass(l){return new Promise(res=>{const d=box(`<b>PIN para ${esc(l)}</b><p class="mut">Usa este o escribe otro de 6 números. Si el local ya tenía uno, el anterior deja de servir.</p><input id="up" inputmode="numeric" maxlength="6" aria-label="PIN" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%" value="${genPass()}"><p id="up-m" role="status" style="color:var(--red);margin:8px 0 0"></p><div class="row" style="margin-top:10px"><button id="up-n">Cancelar</button><button class="pri" id="up-y">Guardar</button></div>`),i=d.querySelector('#up');
+  d.querySelector('#up-n').onclick=()=>{d.remove();res('')};d.querySelector('#up-y').onclick=()=>{const v=i.value.trim();const er=!/^\d{6}$/.test(v)?'El PIN debe tener 6 números.':pinMalo(v)?'Ese PIN es muy fácil de adivinar. Prueba con otro.':'';if(er){d.querySelector('#up-m').textContent=er;i.focus();return}d.remove();res(v)}})}
+function showPass(a,err){const url=location.origin+location.pathname,txt=a.map(([l,p])=>l+'\nPIN: '+p).join('\n\n');
+  const d=box(`<b>${a.length?'PIN creados':'No se creó ningún usuario'}</b>${err?`<p style="color:var(--red)">${esc(err)}</p>`:''}${a.length?`<p class="mut">Cópialos ahora: después no se pueden volver a ver, solo cambiar.</p><table>${a.map(([l,p])=>`<tr><td>${esc(l)}</td><td><b>${esc(p)}</b></td></tr>`).join('')}</table>`:''}<div class="row" style="margin-top:10px">${a.length?'<button class="pri" id="sp-c">Copiar</button>':''}<button id="sp-x">Cerrar</button></div>`);
   d.querySelector('#sp-x').onclick=()=>d.remove();const c=d.querySelector('#sp-c');if(c)c.onclick=()=>copy('Control de inventario\n'+url+'\n\n'+txt).then(k=>c.textContent=k?'Copiado ✓':'No se pudo copiar')}
 async function copy(t){try{await navigator.clipboard.writeText(t);return true}catch(e){return false}}
 async function saveEq(emails,ok){try{await FX.setDoc(FX.doc(FX.fs,...BASE,'config','equipo'),{owner:S.eq.owner||window.__who,emails});S.eq={owner:S.eq.owner||window.__who,emails};msg(ok)}catch(e){msg(uErr(e))}}
@@ -772,6 +776,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
   if(t.dataset.eqx){const m=t.dataset.eqx;if(await ask(m+' dejará de ver el inventario. Su cuenta no se borra.','Quitar acceso')){if(AV)avPost('/quitar',{email:m}).catch(()=>msg('No se pudieron quitar los avisos de '+m));saveEq((S.eq.emails||[]).filter(x=>x!==m),'Acceso quitado')}return}
   if(t.id==='u-cp'){if(!S.eq.owner)await saveEq(S.eq.emails||[],'');const k=await copy(rulesTxt());t.textContent=k?'Reglas copiadas ✓':'No se pudo copiar';return}
   if(t.id==='u-chk'){t.textContent='Comprobando…';return checkRules()}
+  if(t.id==='u-pin'){const L=LOC.filter(sinPin);if(!await ask('Se creará un PIN para '+L.join(', ')+'. Su contraseña actual dejará de servir y tendrán que entrar de nuevo con el PIN.','Crear PIN'))return;return mkMany(L.map(l=>[l,genPass()]))}
   if(t.id==='u-all')return mkMany(LOC.filter(l=>!S.usr.some(u=>u.local===l)).map(l=>[l,genPass()]));
   if(t.dataset.unew){const l=t.dataset.unew,p=await askPass(l);if(p)mkMany([[l,p]]);return}
   if(t.dataset.urm){const l=t.dataset.urm;if(!await ask('El usuario de '+l+' dejará de poder entrar. Sus pedidos se conservan.','Quitar acceso'))return;try{await rmUser(l);msg('Acceso de '+l+' quitado')}catch(er){msg(uErr(er))}}
@@ -1042,18 +1047,21 @@ function loginMode(){
   if(!lmSet)lm=L.length?'local':'emp';
   sel.innerHTML='<option value="">Elige tu local…</option>'+L.map(l=>`<option ${l===v?'selected':''}>${esc(l)}</option>`).join('');
   document.querySelectorAll('[data-lm]').forEach(b=>b.classList.toggle('on',b.dataset.lm===lm));
-  sel.hidden=lm!=='local';$('lEmail').hidden=$('lReset').hidden=lm==='local'}
+  sel.hidden=lm!=='local';$('lEmail').hidden=$('lReset').hidden=lm==='local';lPin()}
+// El campo pide PIN o contraseña según la cuenta del local elegido.
+function lPin(){const x=$('lPass'),on=lm==='local'&&esPin(acc[$('lLoc').value]);x.inputMode=on?'numeric':'';x.maxLength=on?6:200;x.placeholder=on?'PIN de 6 números':'Contraseña';x.setAttribute('aria-label',x.placeholder)}
+$('lLoc').addEventListener('change',()=>{$('lPass').value='';$('lMsg').textContent='';lPin()});
 async function loadAcc(){try{const d=await FX.getDoc(FX.doc(FX.fs,...BASE,'config','accesos'));acc=d.exists()?d.data():{};localStorage.setItem('acc',JSON.stringify(acc))}catch(e){}loginMode()}
 document.querySelectorAll('[data-lm]').forEach(b=>b.onclick=()=>{lm=b.dataset.lm;lmSet=true;$('lMsg').textContent='';loginMode()});
 function showLogin(on,t){$('login').hidden=!on;if(t!==undefined)$('lIntro').textContent=t;$('lForm').hidden=!FX;if(on)loginMode()}
 const LE={'auth/invalid-credential':'Correo o contraseña incorrectos.','auth/invalid-email':'El correo no es válido.','auth/missing-password':'Escribe tu contraseña.','auth/network-request-failed':'Sin conexión a internet.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.','auth/user-disabled':'Esta cuenta está desactivada.'};
 async function doLogin(reset){const loc=lm==='local',m=$('lMsg');if(loc&&$('lLoc').value)await loadAcc();
   const l=$('lLoc').value,e=loc?acc[l]||'':$('lEmail').value.trim(),p=$('lPass').value;
-  if(!e){m.textContent=loc?(Object.keys(acc).length?'Elige tu local.':'Aún no hay usuarios de locales creados.'):'Escribe el correo.';return}if(!reset&&!p){m.textContent='Escribe la contraseña.';return}
+  if(!e){m.textContent=loc?(Object.keys(acc).length?'Elige tu local.':'Aún no hay usuarios de locales creados.'):'Escribe el correo.';return}if(!reset&&!p){m.textContent=esPin(e)?'Escribe el PIN.':'Escribe la contraseña.';return}
   m.textContent='Un momento…';
   try{if(reset){await FX.sendPasswordResetEmail(fbAuth,e);m.textContent='Te enviamos un correo para crear una contraseña nueva.';return}
     await FX.signInWithEmailAndPassword(fbAuth,e,p);$('lPass').value='';if(loc)localStorage.setItem('lastloc',l);m.textContent=''}
-  catch(err){m.textContent=loc&&err.code==='auth/invalid-credential'?'Contraseña incorrecta.':LE[err.code]||('Error: '+err.code)}}
+  catch(err){m.textContent=loc&&err.code==='auth/invalid-credential'?(esPin(e)?'PIN incorrecto.':'Contraseña incorrecta.'):LE[err.code]||('Error: '+err.code)}}
 $('lForm').addEventListener('submit',e=>{e.preventDefault();doLogin(false)});
 $('lReset').onclick=()=>doLogin(true);
 (async()=>{
@@ -1074,7 +1082,7 @@ $('lReset').onclick=()=>doLogin(true);
       unsubs.push(st.onSnapshot(st.doc(fs,...BASE,'usuarios',u.uid),{includeMetadataChanges:true},d=>{
         const l=d.exists()?d.data().local:'';
         if(LOC.includes(l)){if(lu!==l)start(l)}
-        else if(!d.metadata.fromCache)kick('Este usuario ya no tiene acceso. Pide la contraseña nueva a bodega.');
+        else if(!d.metadata.fromCache)kick('Este usuario ya no tiene acceso. Pide el PIN nuevo a bodega.');
         else if(!navigator.onLine)showLogin(true,'Sin conexión a internet. Conéctate para entrar.');
       },e=>kick('Este usuario no tiene permiso ('+e.code+'). Avisa a bodega.')));
     });
