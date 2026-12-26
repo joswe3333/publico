@@ -410,7 +410,7 @@ document.addEventListener('click',async e=>{
   else if(a==='editProv')provForm(prov(id));
   else if(a==='saveProv'){
     const n=$('pn').value.trim();if(!n){$('pn').focus();return}
-    const o={id:$('pid').value||uid(),nombre:n,contacto:$('pc').value.trim(),tel:$('pt').value.trim(),hora:$('ph').value,entrega:Math.max(0,Math.round(num($('pe').value))),dias:[...document.querySelectorAll('.pd:checked')].map(x=>+x.value),nota:$('pno').value.trim()};
+    const o={...(prov($('pid').value)||{}),id:$('pid').value||uid(),nombre:n,contacto:$('pc').value.trim(),tel:$('pt').value.trim(),hora:$('ph').value,entrega:Math.max(0,Math.round(num($('pe').value))),dias:[...document.querySelectorAll('.pd:checked')].map(x=>+x.value),nota:$('pno').value.trim()};
     closeD();await put('proveedores',o);toast('Proveedor guardado');
   }
   else if(a==='delProv'){
