@@ -107,6 +107,9 @@ img.brand{width:48px;height:48px;border-radius:50%;object-fit:cover;background:#
 .ki b{font-weight:600;overflow-wrap:anywhere}.ki .pr{font-weight:600}.kq{grid-column:2/-1;display:flex;gap:8px;align-items:center;margin-top:6px}.kq input{width:110px}
 .kbar{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:10;display:flex;align-items:center;justify-content:space-between;gap:10px;border-color:var(--ac);box-shadow:0 4px 18px rgba(0,0,0,.18)}
 @media(min-width:760px){.kbar{bottom:12px}}
+.b.off{background:var(--bd);color:var(--tx)}.kdl{display:flex;gap:5px;margin:10px 0}.kdl span{flex:1;text-align:center;font-size:12.5px;padding:5px 0;border-radius:7px;color:var(--mut);border:1px solid var(--bd)}.kdl .y{background:var(--acs);color:var(--ac);font-weight:600;border-color:transparent}.kdl .h{outline:2px solid var(--ac);outline-offset:1px}
+.kd{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.kd label{display:flex;align-items:center;gap:6px;min-height:44px}.kd input{width:20px;height:20px;min-height:0;accent-color:var(--ac)}
+.kk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}.kk .card{margin:0;padding:12px}.kk b{display:block;font-size:26px;line-height:1.1}
 .kt{width:100%;font:inherit;font-size:16px;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px}
 .hd{display:flex;justify-content:space-between;gap:10px;margin:18px 2px 8px;font-size:15px}.hd span{color:var(--mut);font-size:13.5px;flex:none}
 .hd b::first-letter{text-transform:uppercase}
@@ -158,7 +161,7 @@ img.brand{width:48px;height:48px;border-radius:50%;object-fit:cover;background:#
 <section id="t-imp" class="hide"></section>
 </main>
 <script>
-const S={comp:[],oc:[],pron:[],products:[],moves:[],orders:[],arch:[],live:[],syn:[],fav:{},usr:[],eq:{}};let oq='',of='';let db=null,tab='stock',lead=7,q='',msgTxt='';
+const S={cr_proveedores:[],comp:[],oc:[],pron:[],products:[],moves:[],orders:[],arch:[],live:[],syn:[],fav:{},usr:[],eq:{}};let oq='',of='';let db=null,tab='stock',lead=7,q='',msgTxt='';
 const LOC=['Tanta','Japonés','Argentina','Dulce luna','Salón japonés','Salón Tanta','Salón Argentina'];
 const today=()=>new Date().toLocaleDateString('en-CA');
 let em=false; // true = el pedido que se está armando es de emergencia
@@ -167,7 +170,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const DAY=864e5;
-try{const l=JSON.parse(localStorage.getItem('inv')||'null');if(l){S.products=l.products||[];S.moves=l.moves||[];S.orders=l.orders||[];S.pron=l.pron||[];S.comp=l.comp||[];S.oc=l.oc||[];S.syn=l.syn||[];S.fav=l.fav||{}}lead=+localStorage.getItem('lead')||7}catch(e){}
+try{const l=JSON.parse(localStorage.getItem('inv')||'null');if(l){S.products=l.products||[];S.moves=l.moves||[];S.orders=l.orders||[];S.pron=l.pron||[];S.comp=l.comp||[];S.cr_proveedores=l.cr_proveedores||[];S.oc=l.oc||[];S.syn=l.syn||[];S.fav=l.fav||{}}lead=+localStorage.getItem('lead')||7}catch(e){}
 function persist(){if(db)return;try{localStorage.setItem('inv',JSON.stringify(S))}catch(e){}}
 function put(col,o){
   if((col==='moves'||col==='orders')&&!o.by)o={...o,by:who()};
@@ -405,18 +408,53 @@ function comLoad(p){kmsg='';kpm=null;if(p.err||!p.rows.length){kmsg=p.err||(p.ba
     m.set(ckey(x),{o,c:o?{...o,price:x.price,unit:x.unit||o.unit,ts:Date.now()}:{id:uid(),...x,pid:a.s==='ok'?a.id:'',ts:Date.now()}})});
   kpm={rows:[...m.values()],bad:p.bad}}
 const kprod=c=>S.products.find(p=>p.id===c.pid),sameU=(c,p)=>!unit(c.unit)||!unit(p.unit)||unit(c.unit)===unit(p.unit);
+// Plazo por proveedor. Días, hora límite y demora se comparten con la app Cronograma de compras (cr_proveedores).
+const DWK=[1,2,3,4,5,6,0],DNM=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'],hcache={};
+// Feriados nacionales de Chile, con los traslados de ley.
+function feriados(y){if(hcache[y])return hcache[y];const H=new Set(),D=(m,d)=>new Date(y,m-1,d,12),add=d=>H.add(isoD(d)),sh=(d,n)=>{d.setDate(d.getDate()+n);return d};
+  [[1,1],[5,1],[5,21],[6,y%4<2?20:21],[7,16],[8,15],[9,18],[9,19],[11,1],[12,8],[12,25]].forEach(x=>add(D(...x)));
+  [[6,29],[10,12]].forEach(x=>{const d=D(...x),w=d.getDay();add(sh(d,w>=2&&w<=4?1-w:w===5?3:0))});
+  const e=D(10,31);add(sh(e,e.getDay()===2?-4:e.getDay()===3?2:0));
+  if(D(1,1).getDay()===0)add(D(1,2));if(D(9,18).getDay()===6||D(9,18).getDay()===2)add(D(9,17));if(D(9,19).getDay()===4)add(D(9,20));
+  const a=y%19,b=y/100|0,c=y%100,d=b>>2,q=b%4,g=(8*b+13)/25|0,h=(19*a+b-d-g+15)%30,i=c>>2,k=c%4,l=(32+2*q+2*i-h-k)%7,m=(a+11*h+19*l)/433|0,mo=(h+l-7*m+90)/25|0,pa=D(mo,(h+l-7*m+33*mo+19)%32);
+  add(sh(new Date(pa),-2));add(sh(new Date(pa),-1));return hcache[y]=H}
+const esFer=k=>feriados(+k.slice(0,4)).has(k),dow=k=>new Date(k+'T12:00').getDay(),provCfg=n=>S.cr_proveedores.find(p=>norm(p.nombre)===norm(n));
+const dTxt=k=>{const n=Math.round((new Date(k+'T12:00')-new Date(today()+'T12:00'))/DAY);return(n===0?'hoy, ':n===1?'mañana, ':'')+new Date(k+'T12:00').toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'}).replace(',','')};
+function llega(k,n){let d=addD(k,Math.max(0,+n||0));if(+n>0)while(dow(d)===0||esFer(d))d=addD(d,1);return d}
+function provSt(name){
+  const p=provCfg(name),ds=p&&p.dias||[];if(!ds.length)return{k:'off',t:'Sin días cargados',d:'Carga sus días y hora límite para ver si estás a tiempo.',next:'',no:true};
+  const T=today(),n=new Date(),now=n.getHours()*60+n.getMinutes(),hm=/^\d{1,2}:\d\d$/.test(p.hora||'')?p.hora.split(':').reduce((a,x)=>a*60+ +x,0):1440,ht=hm<1440?' hasta las '+p.hora:'';
+  const ok=k=>ds.includes(dow(k))&&!esFer(k),abre=ok(T)&&now<hm;let k=T;if(!abre){let i=0;do k=addD(k,1);while(!ok(k)&&++i<60)}
+  const a=llega(k,p.entrega),base={p,dia:k,llega:a,next:'Próximo día para pedir: '+dTxt(k)+ht+'.'};
+  if(abre){const q=hm-now,h=q/60|0,c=hm<1440&&q<=120;return{...base,k:c?'low':'ok',t:c?'Por cerrar':'A tiempo',d:hm<1440?`Puedes pedir hoy hasta las ${p.hora}. Queda${q===60||(q<60&&q===1)?'':'n'} ${h?h+' h ':''}${q%60||!h?q%60+' min':''}`.trim()+'.':'Puedes pedir durante todo el día de hoy.'}}
+  if(ok(T))return{...base,k:'crit',t:'Fuera de plazo',d:'Hoy cerró a las '+p.hora+'. '+base.next};
+  return{...base,k:'off',t:'Hoy no recibe',d:(ds.includes(dow(T))?'Hoy es feriado. ':'')+base.next}}
+const pBadge=n=>{const x=provSt(n);return x.no?'':`<span class="b ${x.k}">${x.t}</span>`};
+// Productos que, al ritmo de salida actual, se acaban antes de que llegue el pedido.
+const noAlcanza=(n,x)=>{const dd=Math.round((new Date(x.llega+'T12:00')-new Date(today()+'T12:00'))/DAY),seen=new Set();return S.comp.filter(c=>norm(c.prov)===norm(n)&&c.pid&&!seen.has(c.pid)&&seen.add(c.pid)).map(kprod).filter(p=>p&&(p.stock<=0||calc(p).days<dd)&&!S.oc.some(o=>o.status==='pedido'&&o.items.some(i=>i.pid===p.id)))};
+function comProv(){
+  const m=new Map();[...S.comp.map(c=>c.prov),...S.cr_proveedores.map(p=>p.nombre)].forEach(n=>{if(n&&!m.has(norm(n)))m.set(norm(n),n)});
+  const O={low:0,ok:1,crit:2,off:3},L=[...m.values()].map(n=>({n,x:provSt(n)})).sort((a,b)=>!!a.x.no-!!b.x.no||O[a.x.k]-O[b.x.k]||a.n.localeCompare(b.n)),q=k=>L.filter(o=>o.x.k===k&&!o.x.no).length,T=today();
+  if(!L.length)return'<div class="card mut">Todavía no hay proveedores. Aparecen aquí al cargar productos en Ingreso masivo.</div>';
+  return`<div class="kk"><div class="card"><b style="color:var(--grn)">${q('ok')}</b><span class="mut">A tiempo</span></div><div class="card"><b style="color:var(--amb)">${q('low')}</b><span class="mut">Por cerrar</span></div><div class="card"><b>${q('crit')+q('off')}</b><span class="mut">Hoy ya no</span></div></div>`+L.map(({n,x})=>{
+    const ya=S.oc.some(o=>norm(o.prov)===norm(n)&&o.date===T),na=x.no?[]:noAlcanza(n,x),has=S.comp.some(c=>norm(c.prov)===norm(n));
+    return`<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b style="font-size:17px">${esc(n)}</b><span class="b ${x.k}">${x.t}</span></div><p style="margin:6px 0 0">${esc(x.d)}</p>${x.no?'':`<p class="mut" style="margin:4px 0 0">${x.dia===T?'Si pides hoy':'Si pides ese día'}, llega ${esc(dTxt(x.llega))}.</p><div class="kdl">${DWK.map(d=>`<span class="${x.p.dias.includes(d)?'y':''}${d===dow(T)?' h':''}">${DNM[d]}</span>`).join('')}</div>`}${ya?'<p style="margin:0 0 8px"><span class="b ok">Ya pediste hoy</span></p>':''}${na.length?`<p style="color:var(--red);margin:0 0 10px">No alcanza${na.length>1?'n':''} hasta la entrega: ${esc(na.slice(0,5).map(p=>p.name).join(', '))}${na.length>5?' y '+(na.length-5)+' más':''}</p>`:''}<div class="row" style="margin-top:8px">${has?`<button class="${x.k==='ok'||x.k==='low'?'pri':''}" data-kpv="${esc(n)}">Ver productos</button>`:''}<button class="${x.no?'pri':''}" data-kpe="${esc(n)}">${x.no?'Cargar días y horario':'Editar días y horario'}</button></div></div>`}).join('')+'<p class="mut">Los feriados nacionales no cuentan como día para pedir.</p>'}
+function provEdit(n){const p=provCfg(n)||{},d=box(`<b>${esc(n)}</b><p class="mut" style="margin-bottom:4px">Días en que recibe pedidos</p><div class="kd">${DWK.map(x=>`<label><input type="checkbox" value="${x}" ${(p.dias||[]).includes(x)?'checked':''}>${DNM[x]}</label>`).join('')}</div><label class="mut" style="display:block;margin-top:10px">Hora límite para pedir<input type="time" id="kh-h" value="${esc(p.hora||'')}" style="width:100%"></label><label class="mut" style="display:block;margin:10px 0">Días que demora en llegar<input type="number" id="kh-e" min="0" max="60" step="1" value="${esc(p.entrega??1)}" style="width:100%"></label><p id="kh-m" role="status" style="color:var(--red)"></p><div class="row"><button id="kh-x">Cancelar</button><button class="pri" id="kh-ok">Guardar</button></div>`),g=k=>d.querySelector('#kh-'+k);
+  g('x').onclick=()=>d.remove();g('ok').onclick=async()=>{const dias=[...d.querySelectorAll('.kd input:checked')].map(x=>+x.value);if(!dias.length){g('m').textContent='Marca al menos un día.';return}
+    const o={nombre:n,contacto:'',tel:'',nota:'',...(provCfg(n)||{id:uid()}),dias,hora:g('h').value,entrega:Math.min(60,Math.max(0,Math.round(+g('e').value||0)))};d.remove();await put('cr_proveedores',o);render()}}
+setInterval(()=>{if(tab==='com'&&(role==='adv')&&!lu&&!document.hidden&&(kv==='prov'||!kv))render()},60000);
 const selRows=()=>S.comp.filter(c=>c.id in csel),selTot=()=>selRows().reduce((a,c)=>a+(+csel[c.id]||0)*c.price,0);
 const barTxt=()=>{const n=selRows().length;return`<b>${n} producto${n===1?'':'s'}</b><div class="mut">Total ${money(selTot())}</div>`};
 const ocTot=o=>o.items.reduce((a,i)=>a+i.qty*i.price,0),ocTxt=o=>'Hola, este es el pedido de Grupo Mil Sabores:\n\n'+o.items.map(i=>'- '+i.name+': '+fmt(i.qty)+(i.unit?' '+i.unit:'')).join('\n')+'\n\nGracias.';
 function comHTML(){
-  const pend=S.oc.filter(o=>o.status==='pedido').length,head=`<div class="chips" style="margin:0 0 12px">${[['','Productos'],['mas','Ingreso masivo'],['oc','Pedidos'+(pend?' ('+pend+')':'')]].map(([k,t])=>`<button data-kv="${k}" class="${kv===k?'on':''}" aria-pressed="${kv===k}">${t}</button>`).join('')}</div>`+(kmsg?`<div class="card" role="status">${esc(kmsg)}</div>`:'');
-  return head+(kv==='mas'?comMas():kv==='oc'?comOc():comList())}
+  const pend=S.oc.filter(o=>o.status==='pedido').length,head=`<div class="chips" style="margin:0 0 12px">${[['','Productos'],['prov','Proveedores'],['oc','Pedidos'+(pend?' ('+pend+')':'')],['mas','Ingreso masivo']].map(([k,t])=>`<button data-kv="${k}" class="${kv===k?'on':''}" aria-pressed="${kv===k}">${t}</button>`).join('')}</div>`+(kmsg?`<div class="card" role="status">${esc(kmsg)}</div>`:'');
+  return head+(kv==='prov'?comProv():kv==='mas'?comMas():kv==='oc'?comOc():comList())}
 function comList(){
   if(!S.comp.length)return'<div class="card"><b>Todavía no hay productos de compra</b><p class="mut">Carga tu lista con proveedor y precio, desde Excel o pegando un texto.</p><div class="row"><button class="pri" data-kv="mas">Cargar productos</button><button id="k-new">Agregar uno</button></div></div>';
   const w=norm(kq).split(/\s+/).filter(Boolean),min={},cnt={},kk=new Map();S.comp.forEach(c=>{const k=c.pid||clean(c.name)||norm(c.name),q=k+'|'+unit(c.unit);kk.set(c.id,q);cnt[q]=(cnt[q]||0)+1;min[q]=Math.min(min[q]??Infinity,c.price)});
   const L=S.comp.filter(c=>(!kf||c.prov===kf)&&w.every(x=>norm(c.name+' '+c.prov).includes(x))).sort((a,b)=>a.name.localeCompare(b.name)||a.price-b.price),cap=L.slice(0,200);
   return`<input id="kq" type="search" autocomplete="off" placeholder="Buscar producto o proveedor" aria-label="Buscar producto o proveedor" value="${esc(kq)}"><div class="chips">${['',...provs()].map(p=>`<button data-kf="${esc(p)}" class="${kf===p?'on':''}">${p?esc(p):'Todos'}</button>`).join('')}</div>
-  <div class="card">${cap.map(c=>{const p=kprod(c),on=c.id in csel,st=p?calc(p).st:'';return`<div class="ki"><label><input type="checkbox" data-kc="${esc(c.id)}" ${on?'checked':''} aria-label="Pedir ${esc(c.name)} a ${esc(c.prov)}"></label><div><b>${esc(c.name)}</b><div class="mut">${esc(c.prov)}</div><span class="pr">${money(c.price)}</span><span class="mut">${c.unit?' por '+esc(c.unit):''}</span>${cnt[kk.get(c.id)]>1&&c.price===min[kk.get(c.id)]?' <span class="b ok">Mejor precio</span>':''}${p?`<div class="mut">Stock: ${fmt(p.stock)} ${esc(p.unit)}${st!=='ok'?` <span class="b ${st}">${lab[st]}</span>`:''}</div>`:''}</div><button data-ke="${esc(c.id)}" aria-label="Editar ${esc(c.name)}">Editar</button>${on?`<div class="kq"><input data-kq="${esc(c.id)}" type="number" inputmode="decimal" min="0" step="any" placeholder="Cantidad" aria-label="Cantidad de ${esc(c.name)}" value="${esc(csel[c.id])}"><span class="mut">${esc(c.unit)}</span></div>`:''}</div>`}).join('')||'<p class="mut">Ningún producto coincide.</p>'}${L.length>cap.length?`<p class="mut">Se muestran 200 de ${L.length}. Usa el buscador para encontrar el resto.</p>`:''}</div><button id="k-new" style="margin-bottom:12px">Agregar un producto</button>
+  <div class="card">${cap.map(c=>{const p=kprod(c),on=c.id in csel,st=p?calc(p).st:'';return`<div class="ki"><label><input type="checkbox" data-kc="${esc(c.id)}" ${on?'checked':''} aria-label="Pedir ${esc(c.name)} a ${esc(c.prov)}"></label><div><b>${esc(c.name)}</b><div class="mut">${esc(c.prov)} ${pBadge(c.prov)}</div><span class="pr">${money(c.price)}</span><span class="mut">${c.unit?' por '+esc(c.unit):''}</span>${cnt[kk.get(c.id)]>1&&c.price===min[kk.get(c.id)]?' <span class="b ok">Mejor precio</span>':''}${p?`<div class="mut">Stock: ${fmt(p.stock)} ${esc(p.unit)}${st!=='ok'?` <span class="b ${st}">${lab[st]}</span>`:''}</div>`:''}</div><button data-ke="${esc(c.id)}" aria-label="Editar ${esc(c.name)}">Editar</button>${on?`<div class="kq"><input data-kq="${esc(c.id)}" type="number" inputmode="decimal" min="0" step="any" placeholder="Cantidad" aria-label="Cantidad de ${esc(c.name)}" value="${esc(csel[c.id])}"><span class="mut">${esc(c.unit)}</span></div>`:''}</div>`}).join('')||'<p class="mut">Ningún producto coincide.</p>'}${L.length>cap.length?`<p class="mut">Se muestran 200 de ${L.length}. Usa el buscador para encontrar el resto.</p>`:''}</div><button id="k-new" style="margin-bottom:12px">Agregar un producto</button>
   ${selRows().length?`<div class="card kbar"><div id="k-bar">${barTxt()}</div><button class="pri" id="k-go">Realizar pedido</button></div>`:''}`}
 function comMas(){
   if(kpm){const N=kpm.rows.filter(x=>!x.o).length,ch=kpm.rows.filter(x=>x.o&&x.o.price!==x.c.price);
@@ -451,6 +489,8 @@ function comRecv(o){
 document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t||role==='sol'||lu)return;const d=t.dataset,oc=id=>S.oc.find(o=>o.id===id);
   if(d.kv!==undefined){kv=d.kv;kmsg='';render()}
   else if(d.kf!==undefined){kf=d.kf;render()}
+  else if(d.kpv){kv='';kf=S.comp.find(c=>norm(c.prov)===norm(d.kpv)).prov;kq='';render();scrollTo(0,0)}
+  else if(d.kpe)provEdit(d.kpe);
   else if(d.ke)comEdit(S.comp.find(c=>c.id===d.ke));
   else if(t.id==='k-new')comEdit();
   else if(t.id==='k-rev'){comLoad(comText(ktx,kprov.trim()));render();scrollTo(0,0)}
@@ -460,7 +500,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
     ws['!cols']=[{wch:32},{wch:24},{wch:12},{wch:10}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Compras');save('plantilla_compras.xlsx',wb)}
   else if(t.id==='k-go'){const L=selRows(),b=L.find(c=>!(+csel[c.id]>0));if(b){kmsg='';await tell('Falta la cantidad de '+b.name+'.');return}
     const by={};L.forEach(c=>(by[c.prov]=by[c.prov]||[]).push({cid:c.id,pid:c.pid||'',name:c.name,unit:c.unit||'',qty:+csel[c.id],price:c.price}));const P=Object.entries(by);
-    if(!await ask('Se creará'+(P.length>1?'n '+P.length+' pedidos, uno por proveedor: ':' el pedido para ')+P.map(([p,i])=>p+' ('+i.length+' producto'+(i.length===1?'':'s')+', '+money(ocTot({items:i}))+')').join('; ')+'.','Realizar pedido'))return;
+    if(!await ask('Se creará'+(P.length>1?'n '+P.length+' pedidos, uno por proveedor: ':' el pedido para ')+P.map(([p,i])=>p+' ('+i.length+' producto'+(i.length===1?'':'s')+', '+money(ocTot({items:i}))+')').join('; ')+'.'+P.map(([p])=>{const x=provSt(p);return x.k==='crit'||x.k==='off'?' Ojo: '+p+' no recibe pedidos ahora. '+x.next:''}).join(''),'Realizar pedido'))return;
     const ts=Date.now();let n=0;for(const[prov,items]of P)await put('oc',{id:uid(),prov,date:today(),ts:ts+n++,items,status:'pedido',by:who()});
     csel={};kv='oc';kmsg='Pedido creado. Envíalo al proveedor y, cuando llegue, toca "Ingresar productos" para sumarlo al stock.';render();scrollTo(0,0)}
   else if(d.kwa){const o=oc(d.kwa);if(o)window.open('https://wa.me/?text='+encodeURIComponent(ocTxt(o)),'_blank','noopener')}
@@ -950,7 +990,7 @@ $('lReset').onclick=()=>doLogin(true);
     fbAuth=au.getAuth(fbApp);FX={...ap,...au,...st,fs};
     au.onAuthStateChanged(fbAuth,u=>{
       unsubs.forEach(f=>f());unsubs=[];lu=null;
-      if(!u){db=null;dbReady=false;role=null;myloc='';fl='';pl=LOC[0];draft={};sv();gs={step:'role',msg:''};S.products=[];S.moves=[];S.orders=[];S.pron=[];S.comp=[];S.oc=[];csel={};kpm=null;ktx='';kmsg='';pm=null;ptx='';pmsg='';S.syn=[];S.arch=[];S.fav={};S.usr=[];S.eq={};rulesOk=null;
+      if(!u){db=null;dbReady=false;role=null;myloc='';fl='';pl=LOC[0];draft={};sv();gs={step:'role',msg:''};S.products=[];S.moves=[];S.orders=[];S.pron=[];S.cr_proveedores=[];S.comp=[];S.oc=[];csel={};kpm=null;ktx='';kmsg='';pm=null;ptx='';pmsg='';S.syn=[];S.arch=[];S.fav={};S.usr=[];S.eq={};rulesOk=null;
         showLogin(true,outMsg||'Entra con el usuario de tu local o con la cuenta de la empresa.');outMsg='';loadAcc();render();return}
       window.__who=u.email;
       if(!u.email.endsWith(LDOM)){start(null);return}
@@ -969,7 +1009,7 @@ $('lReset').onclick=()=>doLogin(true);
       if(!l&&new URLSearchParams(location.search).get('t')==='ped')tab='ped';
       showLogin(false);render();avStart(l);
       const cut=new Date(Date.now()-30*DAY).toLocaleDateString('en-CA');
-      (l?['products','orders']:['products','moves','orders','syn','pron','comp','oc']).forEach(col=>{const ref=col==='pron'?db.collection(col).where('wk','>=',new Date(Date.now()-90*DAY).toLocaleDateString('en-CA')):col!=='orders'?db.collection(col):l?db.collection(col).where('local','==',l):db.collection(col).where('date','>=',cut);unsubs.push(ref.onSnapshot(s=>{const a=s.docs.map(d=>({...d.data(),id:d.id}));if(col==='orders'){const ids=new Set(a.map(x=>x.id));S.live=a;S.orders=[...a,...S.arch.filter(x=>!ids.has(x.id))]}else S[col]=a;if(col==='products')netOk=!(s.metadata&&s.metadata.fromCache);dbReady=true;render()},e=>{msg('No se pudieron leer los datos ('+e.code+'). Revisa las reglas de Firestore.')}))});
+      (l?['products','orders']:['products','moves','orders','syn','pron','comp','oc','cr_proveedores']).forEach(col=>{const ref=col==='pron'?db.collection(col).where('wk','>=',new Date(Date.now()-90*DAY).toLocaleDateString('en-CA')):col!=='orders'?db.collection(col):l?db.collection(col).where('local','==',l):db.collection(col).where('date','>=',cut);unsubs.push(ref.onSnapshot(s=>{const a=s.docs.map(d=>({...d.data(),id:d.id}));if(col==='orders'){const ids=new Set(a.map(x=>x.id));S.live=a;S.orders=[...a,...S.arch.filter(x=>!ids.has(x.id))]}else S[col]=a;if(col==='products')netOk=!(s.metadata&&s.metadata.fromCache);dbReady=true;render()},e=>{msg('No se pudieron leer los datos ('+e.code+'). Revisa las reglas de Firestore.')}))});
       unsubs.push(db.collection('config').doc('favoritos').onSnapshot(d=>{S.fav=d;render()},e=>msg('No se pudieron leer los favoritos ('+e.code+')')));
       if(!l){unsubs.push(db.collection('usuarios').onSnapshot(s=>{S.usr=s.docs.map(d=>({...d.data(),id:d.id}));render()},()=>{}));unsubs.push(db.collection('config').doc('equipo').onSnapshot(d=>{S.eq=d;render()},()=>{}));checkRules()}
     }
