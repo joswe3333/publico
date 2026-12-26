@@ -162,7 +162,7 @@ img.brand{width:48px;height:48px;border-radius:50%;object-fit:cover;background:#
 </main>
 <script>
 const S={cr_proveedores:[],comp:[],oc:[],pron:[],products:[],moves:[],orders:[],arch:[],live:[],syn:[],fav:{},usr:[],eq:{}};let oq='',of='';let db=null,tab='stock',lead=7,q='',msgTxt='';
-const LOC=['Tanta','Japonés','Argentina','Dulce luna','Salón japonés','Salón Tanta','Salón Argentina'];
+const LOC=['Tanta','Japonés','Argentina','Dulce luna','Salón japonés','Salón Tanta','Salón Argentina','Bar Tanta','Bar Argentina','Precocina'];
 const today=()=>new Date().toLocaleDateString('en-CA');
 let em=false; // true = el pedido que se está armando es de emergencia
 let pl=LOC[0],pdt=today(),fd='',fl='',draft={},edr={};const eg=(oid,i,p)=>{const k=oid+'|'+i.pid;return k in edr?edr[k]:Math.min(i.qty,p?Math.max(0,p.stock):0)};
@@ -251,7 +251,7 @@ function render(){
   if(fo==='oq'){$('oq').focus();$('oq').setSelectionRange(fs,fs)}else if(fo){const d=[...document.querySelectorAll('.dq')].find(x=>x.dataset.p===fo);if(d){d.focus();const v=d.value;d.value='';d.value=v}}
   // excel
   $('t-fac').innerHTML=invCard()+synCard();
-  $('t-imp').innerHTML=`<div class="card"><b>Carga masiva de productos</b><p class="mut">Columnas: Producto, Categoría, Unidad, Stock, Mínimo, Vence (AAAA-MM-DD) y Locales (separados por ; o "Todos"). Los salones ven lo mismo que su local (Salón Tanta ve lo de Tanta). Si el producto ya existe, solo se actualiza su columna Locales.</p><div class="row"><button id="tpl">Descargar plantilla</button><input id="file" type="file" accept=".xlsx,.xls,.csv"></div></div><div class="card"><b>Importar respaldo</b><p class="mut">Carga el archivo respaldo-inventario.json para traer los productos, pedidos y sinónimos de la versión anterior. Si un dato ya existe, se reemplaza por el del respaldo.</p><input id="bak" type="file" accept=".json,application/json"></div>${usrCard()}${lu?'':eqCard()}${avCard(true)}<div class="card"><b>Cuenta</b><p class="mut">Conectado como ${esc(window.__who||'')}.</p><button id="lout">Cerrar sesión en este dispositivo</button></div>`;
+  $('t-imp').innerHTML=`<div class="card"><b>Carga masiva de productos</b><p class="mut">Columnas: Producto, Categoría, Unidad, Stock, Mínimo, Vence (AAAA-MM-DD) y Locales (separados por ; o "Todos"). Los salones y bares ven lo mismo que su local (Salón Tanta y Bar Tanta ven lo de Tanta). Si el producto ya existe, solo se actualiza su columna Locales.</p><div class="row"><button id="tpl">Descargar plantilla</button><input id="file" type="file" accept=".xlsx,.xls,.csv"></div></div><div class="card"><b>Importar respaldo</b><p class="mut">Carga el archivo respaldo-inventario.json para traer los productos, pedidos y sinónimos de la versión anterior. Si un dato ya existe, se reemplaza por el del respaldo.</p><input id="bak" type="file" accept=".json,application/json"></div>${usrCard()}${lu?'':eqCard()}${avCard(true)}<div class="card"><b>Cuenta</b><p class="mut">Conectado como ${esc(window.__who||'')}.</p><button id="lout">Cerrar sesión en este dispositivo</button></div>`;
 }
 // Prioridad por local: la estrella manda; si nadie la tocó, cuenta lo que el local ya pidió.
 function favs(l){
@@ -628,7 +628,7 @@ function histHTML(){
   const n=new Date(),last=hy===n.getFullYear()&&hm===n.getMonth(),mn=new Date(hy,hm,1).toLocaleDateString('es',{month:'long',year:'numeric'});
   return`<input id="hq" type="search" autocomplete="off" placeholder="Buscar producto${role==='sol'?'':' o local'}" aria-label="Buscar en pedidos entregados" value="${esc(hq)}"><div class="cal-h" style="margin:10px 0"><button data-hm="-1" aria-label="Mes anterior">‹</button><b>${esc(mn)}</b><button data-hm="1" aria-label="Mes siguiente" ${last?'disabled style="opacity:.35"':''}>›</button></div>${role==='sol'?'':`<div class="chips">${['',...LOC].map(l=>`<button data-fl="${esc(l)}" class="${fl===l?'on':''}">${l?esc(l):'Todos'}</button>`).join('')}</div>`}<div id="hlist">${histList()}</div>`}
 async function loadMonth(){if(!db||lu)return;const a=cy+'-'+String(cm+1).padStart(2,'0');try{const r=await db.collection('orders').where('date','>=',a+'-01').where('date','<=',a+'-31').get();const ids=new Set(S.orders.map(x=>x.id));let ch=0;r.docs.forEach(d=>{if(!ids.has(d.id)){const x={...d.data(),id:d.id};S.arch.push(x);S.orders.push(x);ch=1}});if(ch)render()}catch(e){}}
-const PAR={'Sal\u00f3n japon\u00e9s':'Japon\u00e9s','Sal\u00f3n Tanta':'Tanta','Sal\u00f3n Argentina':'Argentina'};
+const PAR={'Sal\u00f3n japon\u00e9s':'Japon\u00e9s','Sal\u00f3n Tanta':'Tanta','Sal\u00f3n Argentina':'Argentina','Bar Tanta':'Tanta','Bar Argentina':'Argentina'};
 const vis=(p,l)=>!p.locs||!p.locs.length||p.locs.includes(l)||(PAR[l]&&p.locs.includes(PAR[l]));
 function parseLocs(t){const parts=String(t||'').split(/[;,\/|]/).map(x=>norm(x)).filter(Boolean);if(!parts.length||parts.some(x=>/^todos?$/.test(x)))return{l:[],bad:[]};const l=[],bad=[];parts.forEach(x=>{const m=LOC.find(y=>norm(y)===x);m?l.push(m):bad.push(x)});return{l,bad}}
 const rzd={};
