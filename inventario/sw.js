@@ -13,3 +13,15 @@ self.addEventListener('fetch',e=>{
     e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(res=>{const cp=res.clone();caches.open(C).then(c=>c.put(e.request,cp));return res})));
   }
 });
+// Avisos: muestra la notificación del pedido y al tocarla abre Kaizen en Pedidos.
+self.addEventListener('push',e=>{
+  let d={};try{d=e.data.json()}catch(x){}
+  e.waitUntil(self.registration.showNotification(d.title||'Kaizen',{body:d.body||'Hay un pedido nuevo.',tag:d.tag||'pedido',icon:'icon-192.png',badge:'icon-192.png',vibrate:[200,100,200]}));
+});
+self.addEventListener('notificationclick',e=>{
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(async a=>{
+    const c=a.find(x=>x.url.startsWith(self.registration.scope));
+    if(c){try{await c.focus();c.postMessage('ped');return}catch(x){}}
+    return self.clients.openWindow('./?t=ped')}));
+});

@@ -227,12 +227,12 @@ function render(){
   const hf=document.activeElement&&document.activeElement.id==='hq'?[document.activeElement.selectionStart]:null;
   const ae=document.activeElement,fo=ae&&(ae.id==='oq'?'oq':ae.classList.contains('dq')?ae.dataset.p:null),fs=fo==='oq'?ae.selectionStart:0;
   $('t-ped').innerHTML=`<div class="card"><b>Pedidos por fecha</b>${adv?`<div class="chips">${['',...LOC].map(l=>`<button data-fl="${esc(l)}" class="${fl===l?'on':''}">${l?esc(l):'Todos'}</button>`).join('')}</div>`:`<div class="mut" style="margin:6px 0">${esc(myloc)}</div>`}${calHTML()}${adv?`<div class="row" style="margin:10px 0"><button id="xo">Descargar historial (Excel)</button><button id="co">Eliminar de m\u00e1s de 60 d\u00edas</button></div>`:''}<div class="mut" style="margin:8px 0">${fd?'Pedidos del '+esc(fd.split('-').reverse().join('/'))+'. Toca el d\u00eda otra vez para volver a los recientes.':'Toca un d\u00eda del calendario para ver todo lo de ese d\u00eda. Lo ya entregado est\u00e1 en Entregados.'}</div></div><div class="card${em?' emc':''}"><div class="chips"><button data-em="" class="${em?'':'on'}" aria-pressed="${!em}">Pedido normal</button><button data-em="1" class="${em?'on':''}" aria-pressed="${em}">🚨 Emergencia</button></div><b>${em?'Pedido de emergencia para hoy, ':'Nuevo pedido para '}${esc(new Date(pdt+'T00:00').toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'}))}</b><div class="row" style="margin:8px 0">${adv?`<select id="pl">${LOC.map(l=>`<option ${l===pl?'selected':''}>${esc(l)}</option>`).join('')}</select>`:`<input id="pl" value="${esc(myloc)}" disabled>`}<input id="pdt" type="date" value="${pdt}" disabled></div><input id="oq" type="search" enterkeyhint="next" autocomplete="off" placeholder="Buscar producto" aria-label="Buscar producto" value="${esc(oq)}"><div id="olist">${orderList()}</div><div class="row" style="margin-top:8px">${em?'':'<button id="rep">Repetir último pedido</button>'}<button class="pri" id="pgo">${em?'Enviar emergencia':'Enviar pedido'}</button></div></div><div class="card emc"><b>🚨 Pedidos de emergencia</b><div class="mut">Lo que a un local le faltó durante el día, aparte del pedido normal.</div>${cards(seen.filter(o=>o.em))||'<div class="mut" style="margin-top:8px">Sin pedidos de emergencia</div>'}</div><div class="card"><b>${fd?'Pedidos del día':'Pedidos por entregar'}</b>${cards(seen.filter(o=>!o.em))||'<div class="mut">Sin pedidos</div>'}</div>`;
-  if(pv)$('t-ped').innerHTML=pvTabs+histHTML();else $('t-ped').insertAdjacentHTML('afterbegin',pvTabs);
+  if(pv)$('t-ped').innerHTML=pvTabs+histHTML();else $('t-ped').insertAdjacentHTML('afterbegin',pvTabs+avCard());
   if(hf){const h=$('hq');if(h){h.focus();h.setSelectionRange(hf[0],hf[0])}}
   if(fo==='oq'){$('oq').focus();$('oq').setSelectionRange(fs,fs)}else if(fo){const d=[...document.querySelectorAll('.dq')].find(x=>x.dataset.p===fo);if(d){d.focus();const v=d.value;d.value='';d.value=v}}
   // excel
   $('t-fac').innerHTML=invCard()+synCard();
-  $('t-imp').innerHTML=`<div class="card"><b>Carga masiva de productos</b><p class="mut">Columnas: Producto, Categoría, Unidad, Stock, Mínimo, Vence (AAAA-MM-DD) y Locales (separados por ; o "Todos"). Los salones ven lo mismo que su local (Salón Tanta ve lo de Tanta). Si el producto ya existe, solo se actualiza su columna Locales.</p><div class="row"><button id="tpl">Descargar plantilla</button><input id="file" type="file" accept=".xlsx,.xls,.csv"></div></div><div class="card"><b>Importar respaldo</b><p class="mut">Carga el archivo respaldo-inventario.json para traer los productos, pedidos y sinónimos de la versión anterior. Si un dato ya existe, se reemplaza por el del respaldo.</p><input id="bak" type="file" accept=".json,application/json"></div>${usrCard()}${lu?'':eqCard()}<div class="card"><b>Cuenta</b><p class="mut">Conectado como ${esc(window.__who||'')}.</p><button id="lout">Cerrar sesión en este dispositivo</button></div>`;
+  $('t-imp').innerHTML=`<div class="card"><b>Carga masiva de productos</b><p class="mut">Columnas: Producto, Categoría, Unidad, Stock, Mínimo, Vence (AAAA-MM-DD) y Locales (separados por ; o "Todos"). Los salones ven lo mismo que su local (Salón Tanta ve lo de Tanta). Si el producto ya existe, solo se actualiza su columna Locales.</p><div class="row"><button id="tpl">Descargar plantilla</button><input id="file" type="file" accept=".xlsx,.xls,.csv"></div></div><div class="card"><b>Importar respaldo</b><p class="mut">Carga el archivo respaldo-inventario.json para traer los productos, pedidos y sinónimos de la versión anterior. Si un dato ya existe, se reemplaza por el del respaldo.</p><input id="bak" type="file" accept=".json,application/json"></div>${usrCard()}${lu?'':eqCard()}${avCard(true)}<div class="card"><b>Cuenta</b><p class="mut">Conectado como ${esc(window.__who||'')}.</p><button id="lout">Cerrar sesión en este dispositivo</button></div>`;
 }
 // Prioridad por local: la estrella manda; si nadie la tocó, cuenta lo que el local ya pidió.
 function favs(l){
@@ -272,6 +272,42 @@ function calHTML(){
   for(let i=0;i<off;i++)c+='<span></span>';
   for(let d=1;d<=dim;d++){const ds=cy+'-'+String(cm+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');c+=`<button class="cal-d${ds===fd?' sel':''}${ds===today()?' tod':''}" data-day="${ds}" aria-label="${ds}">${d}${cnt[ds]?`<i class="${pen[ds]?'p':''}"></i>`:''}</button>`}
   return c+'</div>'}
+// ---------- Avisos al teléfono cuando un local hace un pedido ----------
+const AV=''; // dirección del servicio de avisos (carpeta /avisos); vacío = función apagada
+let avOn=false,avBusy=false,avMsg='';
+const avCan=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const avIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+async function avPost(p,o){const u=fbAuth&&fbAuth.currentUser;if(!u)throw new Error('sesión');
+  const x=await fetch(AV+p,{method:'POST',headers:{authorization:'Bearer '+await u.getIdToken(),'content-type':'application/json'},body:JSON.stringify(o)});if(!x.ok){const e=new Error('avisos');e.st=x.status;throw e}return x.json()}
+const avSub=async()=>avCan()?(await navigator.serviceWorker.ready).pushManager.getSubscription():null;
+async function avTurnOn(){
+  if(avBusy)return;avBusy=true;avMsg='';
+  try{const pr=Notification.requestPermission();render();
+    if(await pr!=='granted'){avMsg='Las notificaciones están bloqueadas para Kaizen. Actívalas en los ajustes del teléfono y vuelve a intentar.';return}
+    const k=(await(await fetch(AV+'/clave')).json()).clave,key=Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),pm=(await navigator.serviceWorker.ready).pushManager;
+    let sb=await pm.getSubscription();
+    if(sb&&sb.options.applicationServerKey&&new Uint8Array(sb.options.applicationServerKey).join()!==key.join()){await sb.unsubscribe();sb=null}
+    sb=sb||await pm.subscribe({userVisibleOnly:true,applicationServerKey:key});
+    const x=await avPost('/activar',{sub:sb.toJSON(),prueba:true});avOn=true;avMsg=x.enviados?'Te enviamos un aviso de prueba.':'Quedó activado, pero el aviso de prueba no salió.'}
+  catch(e){avMsg=e.st===403?'Esta cuenta no puede activar avisos.':'No se pudieron activar los avisos. Revisa tu conexión e intenta de nuevo.'}
+  finally{avBusy=false;render()}}
+async function avTurnOff(){try{const sb=await avSub();if(sb){await avPost('/desactivar',{endpoint:sb.endpoint}).catch(()=>{});await sb.unsubscribe()}}catch(e){}avOn=false;avMsg='';render()}
+// Al entrar: bodega renueva su registro y un local deja de recibir avisos en ese teléfono.
+async function avStart(l){if(!AV)return;avFlush();if(!avCan())return;
+  try{const sb=await avSub();avOn=false;if(sb&&l)await sb.unsubscribe();else if(sb&&Notification.permission==='granted'){await avPost('/activar',{sub:sb.toJSON()});avOn=true}}catch(e){}render()}
+const avQ=()=>{try{return JSON.parse(localStorage.getItem('avq')||'[]')}catch(e){return[]}},avSetQ=a=>{try{localStorage.setItem('avq',JSON.stringify(a.slice(-20)))}catch(e){}};
+function avOrder(id){if(!AV||!db)return;avSetQ([...avQ(),{id,ts:Date.now()}]);avFlush()}
+// Espera a que el pedido llegue a Firebase antes de avisar; si falla, queda para el próximo intento.
+let avFl=false;
+async function avFlush(){if(avFl||!avQ().length||!FX)return;avFl=true;
+  try{await FX.waitForPendingWrites(FX.fs);for(const x of avQ()){if(Date.now()-x.ts<DAY)try{await avPost('/pedido',{id:x.id})}catch(e){if(!(e.st>=400&&e.st<500&&e.st!==401&&e.st!==429))break}avSetQ(avQ().filter(y=>y.id!==x.id))}}catch(e){}
+  avFl=false}
+addEventListener('online',()=>setTimeout(avFlush,3000));
+function avCard(full){
+  if(!AV||role==='sol'||lu||(avOn&&!full&&!avMsg))return'';
+  const no=!avCan()?(avIOS()?'En iPhone primero agrega Kaizen a la pantalla de inicio: en Safari toca Compartir y luego "Agregar a inicio". Después ábrela desde ese ícono.':'Este navegador no permite notificaciones. Prueba con Chrome.'):'';
+  return`<div class="card"><b>${avOn?'Avisos activados en este teléfono':'Avisos de pedidos en este teléfono'}</b><p class="mut" style="margin:6px 0 10px">${no||(avOn?'Llega una notificación cuando un local hace un pedido, aunque Kaizen esté cerrada.':'Recibe una notificación cuando un local haga un pedido, aunque Kaizen esté cerrada.')}</p>${avMsg?`<p role="status" style="margin:0 0 10px">${esc(avMsg)}</p>`:''}${no?'':avOn?(full?'<button id="av-on">Enviar prueba</button> <button id="av-off">Desactivar</button>':''):`<button class="pri" id="av-on" ${avBusy?'disabled':''}>${avBusy?'Activando…':'Activar avisos'}</button>`}</div>`}
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='ped'&&role){tab='ped';pv='';render()}});
 // ---------- Pedidos entregados: por mes, agrupados por día ----------
 let pv='',hq='',hopen='',hy=new Date().getFullYear(),hm=new Date().getMonth(),hst='',hrun=0;
 const hkey=()=>hy+'-'+String(hm+1).padStart(2,'0');
@@ -415,7 +451,7 @@ async function mkMany(L){if(uBusy)return;uBusy=true;const ok=[];let er='';msg('C
 document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t||lu)return;
   if(t.id==='u-eq'){const m=await askMail();if(m)saveEq([...new Set([...(S.eq.emails||[]),m])],m+' ya tiene acceso de bodega');return}
   if(t.dataset.eqp){const m=t.dataset.eqp;if(await ask(m+' creará un PIN nuevo la próxima vez que entre como usuario avanzado.','Borrar PIN')){try{await FX.deleteDoc(FX.doc(FX.fs,...BASE,'config','pin_'+m));msg('PIN de '+m+' borrado')}catch(e){msg(uErr(e))}}return}
-  if(t.dataset.eqx){const m=t.dataset.eqx;if(await ask(m+' dejará de ver el inventario. Su cuenta no se borra.','Quitar acceso'))saveEq((S.eq.emails||[]).filter(x=>x!==m),'Acceso quitado');return}
+  if(t.dataset.eqx){const m=t.dataset.eqx;if(await ask(m+' dejará de ver el inventario. Su cuenta no se borra.','Quitar acceso')){if(AV)avPost('/quitar',{email:m}).catch(()=>msg('No se pudieron quitar los avisos de '+m));saveEq((S.eq.emails||[]).filter(x=>x!==m),'Acceso quitado')}return}
   if(t.id==='u-cp'){if(!S.eq.owner)await saveEq(S.eq.emails||[],'');const k=await copy(rulesTxt());t.textContent=k?'Reglas copiadas ✓':'No se pudo copiar';return}
   if(t.id==='u-chk'){t.textContent='Comprobando…';return checkRules()}
   if(t.id==='u-all')return mkMany(LOC.filter(l=>!S.usr.some(u=>u.local===l)).map(l=>[l,genPass()]));
@@ -484,11 +520,11 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.id==='g-adv'){let h='';try{h=db?await (async()=>{const d=await db.collection('config').doc(await pinId()).get();return d.exists?d.data().h:''})():(localStorage.getItem('pinh')||'')}catch(er){gs={step:'role',msg:/permission/i.test(er.code||'')?'Firebase no deja leer los datos: falta publicar la regla de "empresas" en Firestore → Reglas.':'No hay conexión con Firebase ('+(er.code||'error')+'). Revisa internet e intenta de nuevo.'};render();return}gs={step:'pin',create:!h,msg:''};render();return}
   if(t.id==='g-sol'){gs={step:'loc',msg:''};render();return}
-  if(t.id==='g-out'){if(FX&&fbAuth&&await ask('Se cerrará la cuenta abierta en este dispositivo para entrar con otra.','Continuar'))FX.signOut(fbAuth);return}
+  if(t.id==='g-out'){if(FX&&fbAuth&&await ask('Se cerrará la cuenta abierta en este dispositivo para entrar con otra.','Continuar')){if(AV&&!lu)await avTurnOff();FX.signOut(fbAuth)}return}
   if(t.id==='g-back'){gs={step:'role',msg:''};render();return}
   if(t.dataset.gl){role='sol';myloc=t.dataset.gl;pl=myloc;fl=myloc;sv();render();return}
   if(t.id==='g-ok'){const v=$('pin').value.trim();if(!/^\d{4,6}$/.test(v)){gs.msg='El PIN debe tener de 4 a 6 d\u00edgitos';renderGate();return}const h=await hp(v);if(gs.create){await setPin(h)}else if(h!==await getPin()){gs.msg='PIN incorrecto';renderGate();return}role='adv';sv();tab='stock';render();return}
-  if(t.id==='lout'){if(await ask('¿Cerrar sesión en este dispositivo? Tendrás que volver a entrar con el correo de la empresa.','Cerrar sesión'))FX.signOut(fbAuth);return}
+  if(t.id==='lout'){if(await ask('¿Cerrar sesión en este dispositivo? Tendrás que volver a entrar con el correo de la empresa.','Cerrar sesión')){if(AV)await avTurnOff();FX.signOut(fbAuth)}return}
   if(t.id==='out'&&lu){if(await ask('¿Cerrar la sesión de '+lu+' en este dispositivo?','Cerrar sesión'))FX.signOut(fbAuth);return}
   if(t.id==='out'){role=null;myloc='';sv();gs={step:'role',msg:''};render();return}
   if(t.id==='ago'){const p=S.products.find(x=>x.id===$('ap').value),c=$('ac').value;if(!p||c==='')return msg('Elige el producto y la cantidad contada');const n=Math.max(0,+c),d=n-p.stock;if(d===0)return msg('El stock ya coincide con el conteo');
@@ -524,6 +560,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.pv!==undefined){pv=t.dataset.pv;hopen='';render();if(pv)loadHist();return}
   if(t.dataset.hm){hm+=+t.dataset.hm;if(hm<0){hm=11;hy--}if(hm>11){hm=0;hy++}hopen='';render();loadHist();return}
   if(t.dataset.ho){hopen=hopen===t.dataset.ho?'':t.dataset.ho;$('hlist').innerHTML=histList();const b=[...document.querySelectorAll('[data-ho]')].find(x=>x.dataset.ho===t.dataset.ho);if(b)b.focus({preventScroll:true});return}
+  if(t.id==='av-on')return avTurnOn();if(t.id==='av-off')return avTurnOff();
   if(t.id==='hretry'){loadHist();return}
   if(t.id==='newp'){tab='mov';render();const i=$('np');if(i){i.scrollIntoView();i.focus()}return}
   if(t.dataset.x!==undefined){inv.splice(+t.dataset.x,1);render();return}
@@ -584,7 +621,7 @@ document.addEventListener('click',async e=>{
     for(const p of S.products){const qn=+draft[p.id];if(qn>0&&vis(p,pl))items.push({pid:p.id,name:p.name,unit:p.unit,qty:qn})}
     if(!items.length)return msg('Agrega al menos un producto');
     const ts=Date.now();
-    await put('orders',{id:uid(),local:pl,date:pdt,ts,items,status:'pendiente',...(em?{em:true}:{})});
+    const oid=uid();await put('orders',{id:oid,local:pl,date:pdt,ts,items,status:'pendiente',...(em?{em:true}:{})});avOrder(oid);
     // Lo pedido queda como prioridad del local, salvo lo que alguien quitó a mano.
     const fv=S.fav[pl]||{},nf={};items.forEach(i=>{if(!(i.pid in fv))nf[i.pid]=true});setFav(pl,nf);
     const we=em;em=false;draft={};oq='';of='';msg(we?'Pedido de emergencia enviado':'Pedido enviado: queda pendiente de confirmación');
@@ -725,7 +762,8 @@ $('lReset').onclick=()=>doLogin(true);
     });
     function start(l){
       pv='';hq='';hopen='';hst='';hrun++;lu=l;db=mkDb(st,fs);dbReady=true;if(l){role='sol';myloc=l;pl=l;fl=l;tab='ped';sv()}
-      showLogin(false);render();
+      if(!l&&new URLSearchParams(location.search).get('t')==='ped')tab='ped';
+      showLogin(false);render();avStart(l);
       const cut=new Date(Date.now()-30*DAY).toLocaleDateString('en-CA');
       (l?['products','orders']:['products','moves','orders','syn']).forEach(col=>{const ref=col!=='orders'?db.collection(col):l?db.collection(col).where('local','==',l):db.collection(col).where('date','>=',cut);unsubs.push(ref.onSnapshot(s=>{const a=s.docs.map(d=>({...d.data(),id:d.id}));if(col==='orders'){const ids=new Set(a.map(x=>x.id));S.live=a;S.orders=[...a,...S.arch.filter(x=>!ids.has(x.id))]}else S[col]=a;if(col==='products')netOk=!(s.metadata&&s.metadata.fromCache);dbReady=true;render()},e=>{msg('No se pudieron leer los datos ('+e.code+'). Revisa las reglas de Firestore.')}))});
       unsubs.push(db.collection('config').doc('favoritos').onSnapshot(d=>{S.fav=d;render()},e=>msg('No se pudieron leer los favoritos ('+e.code+')')));
