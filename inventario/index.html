@@ -401,146 +401,6 @@ document.addEventListener('change',async e=>{const T=e.target;
   if(T.dataset.pn!==undefined){const x=pm.names.get(T.dataset.pn);x.id=T.value;x.s=T.value?'ok':'';render();return}
   if(T.id==='pm-f'&&T.files[0]){try{const wb=XLSX.read(await T.files[0].arrayBuffer());pmLoad(parseTable(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''}),ploc))}catch(x){pm=null;pmsg='No se pudo leer el archivo.'}T.value='';render();scrollTo(0,0)}
 });
-// ---------- Lectura con IA (Gemini): una sola llamada para listas y facturas ----------
-// Cada espera tiene límite: si un modelo no responde en 40 s se prueba el siguiente, y nada pasa de 3 minutos.
-const AIN=['gemini-3.5-flash-lite','gemini-flash-lite-latest','gemini-3.8-flash','gemini-flash-latest','gemini-2.5-flash'];
-let aiOk=0,aiMod=null;
-const waitMax=(p,ms,code)=>{let t;return Promise.race([p,new Promise((_,j)=>{t=setTimeout(()=>j({code:code||'timeout'}),ms)})]).finally(()=>clearTimeout(t))};
-const toB64=b=>new Promise((r,j)=>{const x=new FileReader();x.onload=()=>r(String(x.result).split(',')[1]);x.onerror=()=>j({ai:'No se pudo abrir el archivo.'});x.readAsDataURL(b)});
-function aiParse(t){t=t.replace(/^\s*```(json)?/i,'').replace(/```\s*$/,'').trim();try{const j=JSON.parse(t);return Array.isArray(j)?j:[]}catch(e){
-  // Respuesta cortada: se rescatan las filas completas.
-  for(let i=t.length;(i=Math.max(t.lastIndexOf('],',i-1),t.lastIndexOf('},',i-1)))>0;){try{const j=JSON.parse(t.slice(0,i+1)+']');if(Array.isArray(j))return Object.assign(j,{cut:true})}catch(x){}}throw e}}
-async function aiJson(prompt,data,mime,onTick){
-  if(!fbApp)throw{ai:'Primero entra con tu cuenta.'};
-  if(!aiMod)aiMod=await waitMax(import(FV+'firebase-ai.js'),20000).catch(()=>{throw{ai:'No se pudo conectar con el lector. Revisa internet e intenta de nuevo.'}});
-  const inst=aiMod.getAI(fbApp,{backend:new aiMod.GoogleAIBackend()}),end=Date.now()+180000,log=[];let last,slow=0;
-  for(let n=0;n<AIN.length&&Date.now()<end;n++){const k=(aiOk+n)%AIN.length;
-    try{const res=await waitMax(aiMod.getGenerativeModel(inst,{model:AIN[k],generationConfig:{responseMimeType:'application/json',temperature:0}}).generateContentStream([prompt,{inlineData:{data,mimeType:mime}}]),40000);
-      if(res.response&&res.response.catch)res.response.catch(()=>{});
-      const it=res.stream[Symbol.asyncIterator]();let txt='';
-      for(;;){const x=await waitMax(it.next(),Math.max(1000,Math.min(40000,end-Date.now())));if(x.done)break;try{txt+=x.value.text()}catch(e){}if(onTick)onTick(txt)}
-      const j=aiParse(txt);aiOk=k;return j}
-    catch(e){last=e;const t=String(e&&((e.code||'')+' '+(e.message||e)));log.push(AIN[k]+': '+((t.match(/\[(\d{3})/)||[])[1]||(e&&e.code)||'error'));
-      if(/App Check|API_KEY|api-not-enabled|SERVICE_DISABLED|has not been used/i.test(t))break;if(e&&e.code==='timeout'&&++slow>=2)break}}
-  console.error('IA',log,last);
-  if(last&&last.code==='timeout')throw{ai:'La lectura tardó demasiado y se detuvo. Intenta de nuevo, o usa el Excel del proveedor.'};
-  throw{ai:aiErr(last)+' ('+log.join(', ')+')'}}
-// ---------- Lector de archivos (PDF, foto, Excel): basado en el de la app Catálogos ----------
-let kst='';let kT0=0,kJob=0;const kEl=()=>kBusy&&kT0?' ('+Math.round((Date.now()-kT0)/1000)+' s)':'';
-const kPaint=()=>{const x=document.getElementById('k-st');if(x)x.textContent=kst+kEl()},kSay=t=>{kst=t;kPaint()};
-setInterval(()=>{if(kBusy)kPaint();if(invT0){const x=document.getElementById('inv-st');if(x)x.textContent=invMsg+' ('+Math.round((Date.now()-invT0)/1000)+' s)'}},1000);
-let invT0=0,invJob=0;
-const LX=(()=>{const S={imp:null},M0={set textContent(v){kSay(v)}},$=()=>M0;
-const RX={price:/(precio|valor|neto|\$|costo|tarifa|p\.?\s?unit)/,unit:/(^unidad|^u\.?\s?m\.?$|^um$|medida|^und$|^uni)/,desc:/(descrip|detalle|variedad|seccion|caracter|formato|presentacion|calibre)/,name:/(producto|nombre|articulo|glosa|item$|material)/,cat:/(categor|familia|rubro|linea|grupo|tipo|clase)/,code:/(^cod|codigo|sku|^ref|^id$)/};
-function guessMap(hdr){const m={},used=new Set();for(const f of['price','unit','desc','name','cat','code']){const i=hdr.findIndex((h,k)=>!used.has(k)&&RX[f].test(norm(h)));if(i>=0){m[f]=i;used.add(i)}}if(m.name==null&&m.desc!=null){m.name=m.desc;delete m.desc}return m}
-function findHeader(rows){let best=0,bs=-1;for(let r=0;r<Math.min(rows.length,25);r++){const s=Object.keys(guessMap(rows[r].map(String))).length;if(s>bs){bs=s;best=r}}return best}
-function parsePrice(v){if(typeof v==='number')return v;let s=String(v??'').replace(/[^\d.,-]/g,'');if(!s)return NaN;
-  if(s.includes(',')&&s.includes('.'))s=s.lastIndexOf(',')>s.lastIndexOf('.')?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'');
-  else if(s.includes(','))s=/,\d{3}$/.test(s)?s.replace(/,/g,''):s.replace(',','.');
-  else if(/\.\d{3}($|\.)/.test(s))s=s.replace(/\./g,'');return parseFloat(s)}
-/* ---------- PDF ---------- */
-const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
-function loadPdfjs(){return window.pdfjsLib?Promise.resolve(window.pdfjsLib):new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=PDFJS+'pdf.min.js';
-  sc.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';ok(pdfjsLib)};sc.onerror=()=>no(new Error('pdfjs'));document.head.appendChild(sc)})}
-async function pdfLines(pg){const tc=await pg.getTextContent(),its=tc.items.filter(t=>t.str&&t.str.trim()).map(t=>({s:t.str,x:t.transform[4],y:t.transform[5],w:t.width||0,h:Math.abs(t.transform[3])||t.height||10}));
-  its.sort((a,b)=>b.y-a.y||a.x-b.x);const lines=[];
-  for(const t of its){const L=lines.find(l=>Math.abs(l.y-t.y)<=Math.max(2,Math.min(l.h,t.h)*.45));if(L){L.its.push(t);L.h=Math.max(L.h,t.h)}else lines.push({y:t.y,h:t.h,its:[t]})}
-  return lines.sort((a,b)=>b.y-a.y).map(l=>{l.its.sort((a,b)=>a.x-b.x);const cells=[];
-    for(const t of l.its){const c=cells[cells.length-1];if(c&&t.x-c.r<=Math.max(3,l.h*.6)){c.s+=(t.x-c.r>l.h*.12?' ':'')+t.s;c.r=Math.max(c.r,t.x+t.w)}else cells.push({s:t.s,l:t.x,r:t.x+t.w})}
-    cells.forEach(c=>{c.s=c.s.replace(/\s+/g,' ').trim();c.c=(c.l+c.r)/2});return cells.filter(c=>c.s)}).filter(c=>c.length)}
-function hdrScore(cells){return Object.keys(guessMap(cells.map(c=>c.s))).length}
-async function pdfTable(pdf){let anchors=null,hdr=null,rows=[],sect=false,cat='';const lim=Math.min(pdf.numPages,40);
-  for(let n=1;n<=lim;n++){const lines=await pdfLines(await pdf.getPage(n));
-    let hi=-1,bs=1;lines.forEach((c,i)=>{if(c.length>=2){const sc=hdrScore(c);if(sc>bs){bs=sc;hi=i}}});
-    if(hi>=0&&bs>=2){const hc=lines[hi];if(!hdr)hdr=hc.map(c=>c.s);anchors=hc;lines.splice(hi,1)}
-    for(const c of lines){
-      if(!anchors){if(c.length>=2)rows.push(c.map(x=>x.s));continue}
-      if(hdrScore(c)>=Math.max(2,bs-1)&&c.length>=2)continue;
-      if(c.length===1&&!/\d/.test(c[0].s)&&anchors.length>2){cat=c[0].s;sect=true;continue}
-      const r=anchors.map(()=>'');
-      for(const x of c){let bi=0,bd=1e9;anchors.forEach((a,k)=>{const d=Math.min(Math.abs(x.l-a.l),Math.abs(x.r-a.r),Math.abs(x.c-a.c));if(d<bd){bd=d;bi=k}});r[bi]=r[bi]?r[bi]+' '+x.s:x.s}
-      r.push(cat);rows.push(r)}}
-  if(!hdr){if(rows.length<2)return null;const w=Math.max(...rows.map(r=>r.length));return{hdr:Array.from({length:w},(_,i)=>'Columna '+(i+1)),rows:rows.map(r=>r.concat(Array(w-r.length).fill('')))}}
-  const k=hdr.findIndex(h=>RX.cat.test(norm(h))),W=hdr.length;
-  if(!sect)rows.forEach(r=>r.length>W&&r.pop());
-  else if(k>=0)rows.forEach(r=>{if(!r[k])r[k]=r[W];r.pop()});
-  return{hdr:sect&&k<0?[...hdr,'Categoría']:hdr.slice(),rows}}
-const MAXPDF=13e6;
-async function readPdf(f){
-  // 1) Si el PDF trae texto en tabla, se lee en el teléfono (rápido y sin IA). Todo el intento dura 20 s como máximo.
-  let pw=false;
-  const T=await waitMax((async()=>{const lib=await loadPdfjs();let pdf;try{pdf=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise}catch(e){if(e&&e.name==='PasswordException')pw=true;throw e}return pdfTable(pdf)})(),20000).catch(e=>{console.warn('pdf',e);return null});
-  if(pw)throw{ai:'El PDF tiene contraseña. Quítala y vuelve a subirlo.'};
-  if(T){const g=guessMap(T.hdr);if(g.price!=null&&g.name!=null&&T.rows.filter(r=>parsePrice(r[g.price])>0).length>=2){S.imp={file:f.name,hdr:T.hdr,rows:T.rows,map:{...g},pdf:true};return true}}
-  // 2) Si no, se manda a la IA: el PDF completo, o página por página si pesa mucho.
-  const say=n=>kSay('Leyendo el PDF con IA…'+(n?' '+n+' productos hasta ahora':''));say(0);let all=[],cut=false;const cnt=t=>(t.match(/\]\s*,/g)||[]).length;
-  if(f.size<=MAXPDF){const j=await aiJson(PROMPT.replace('Esta imagen es una parte de una lista','Este PDF es una lista'),await toB64(f),'application/pdf',t=>say(cnt(t)));cut=!!j.cut;all=toRows([j])}
-  else{const P=await waitMax(pages(f,8),60000).catch(e=>{throw e&&e.ai?e:{ai:'El PDF es muy pesado. Prueba con una foto de la lista o con el Excel.'}});for(const b of P.blobs)all.push(...toRows([await aiJson(PROMPT,await toB64(b),'image/jpeg',t=>say(all.length+cnt(t)))]))}
-  if(!all.length)return false;
-  S.imp={file:f.name,cut,hdr:['Categoría','Producto','Descripción','Unidad','Precio'],rows:all.map(r=>[r.categoria||'',r.producto||'',r.descripcion||'',r.unidad||'',r.precio??'']),map:{cat:0,name:1,desc:2,unit:3,price:4},img:true};return true}
-async function readFile(f){
-  $('uMsg').textContent='Leyendo '+f.name+'…';S.imp=null;
-  try{
-    if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){
-      if(!await readPdf(f)){$('uMsg').textContent='No encontré productos con precio en el PDF.';return}
-    }else if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic)$/i.test(f.name)){
-      $('uMsg').textContent='Leyendo la foto con IA… suele tardar entre 10 y 40 segundos.';
-      const rows=await readImage(f);if(!rows.length){$('uMsg').textContent='No encontré productos con precio en la foto. Prueba con una foto más nítida y derecha.';return}
-      S.imp={file:f.name,hdr:['Categoría','Producto','Descripción','Unidad','Precio'],rows:rows.map(r=>[r.categoria||'',r.producto||'',r.descripcion||'',r.unidad||'',r.precio??'']),map:{cat:0,name:1,desc:2,unit:3,price:4},img:true};
-    }else{
-      if(!window.XLSX){$('uMsg').textContent='No se pudo cargar el lector de Excel. Revisa internet y vuelve a abrir la app.';return}
-      const buf=await f.arrayBuffer();let wb;
-      if(/\.(csv|txt)$/i.test(f.name)||f.type==='text/csv'){let txt;try{txt=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){txt=new TextDecoder('windows-1252').decode(buf)}txt=txt.replace(/^\uFEFF/,'');
-        const fl=txt.split(/\r?\n/)[0]||'',FS=(fl.match(/;/g)||[]).length>(fl.match(/,/g)||[]).length?';':(fl.match(/\t/g)||[]).length>(fl.match(/,/g)||[]).length?'\t':',';
-        wb=XLSX.read(txt,{type:'string',raw:true,FS})}
-      else wb=XLSX.read(buf,{type:'array'});let bestS=null,bestN=-1;
-      for(const n of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:true}).filter(r=>r.some(c=>String(c).trim()!==''));if(rows.length>bestN){bestN=rows.length;bestS=rows}}
-      if(!bestS||bestS.length<2){$('uMsg').textContent='El archivo no tiene filas con datos.';return}
-      const h=findHeader(bestS),hdr=bestS[h].map((x,i)=>String(x).trim()||'Columna '+(i+1));
-      S.imp={file:f.name,hdr,rows:bestS.slice(h+1),map:guessMap(hdr)};
-    }
-    return S.imp
-  }catch(e){console.error(e);$('uMsg').textContent=e&&e.ai?e.ai:'No se pudo leer el archivo ('+String(e&&(e.message||e.name)||e).replace(/\s+/g,' ').slice(0,110)+'). Si es un .numbers, guárdalo como Excel o CSV.'}
-}
-const PROMPT='Esta imagen es una parte de una lista de precios de un proveedor de alimentos de Chile (puede no tener la fila de títulos). Extrae TODAS las filas de productos que se vean completas. Columnas típicas: categoría, producto, descripción (variedad, calibre, origen, formato), unidad y precio. Responde SOLO un arreglo JSON de arreglos, una fila por producto, así: [["categoria","producto","descripcion","unidad",precio]]. El precio es un número entero en pesos sin puntos ni símbolo ("$4.690" es 4690). Si una celda está vacía o no se lee, usa "". No inventes filas.';
-async function readImage(f){
-  if(!fbApp)throw{ai:'Primero entra con tu cuenta.'};
-  const img=await createImageBitmap(f),W=Math.min(img.width,1600),sc=W/img.width,H=Math.round(img.height*sc);
-  const n=Math.max(1,Math.min(4,Math.round(H/(W*0.9)))),step=Math.ceil(H/n),ov=Math.round(H*0.025),parts=[];
-  for(let k=0;k<n;k++){const y0=Math.max(0,k*step-ov),y1=Math.min(H,(k+1)*step+ov),c=document.createElement('canvas');c.width=W;c.height=y1-y0;
-    c.getContext('2d').drawImage(img,0,y0/sc,img.width,(y1-y0)/sc,0,0,W,y1-y0);parts.push(c.toDataURL('image/jpeg',.9).split(',')[1])}
-  const got=parts.map(()=>0),tick=()=>{$('uMsg').textContent=`Leyendo la foto con IA${n>1?' en '+n+' partes':''}… ${got.reduce((a,b)=>a+b,0)} productos leídos hasta ahora.`};tick();
-  const cb=k=>t=>{got[k]=(t.match(/\]\s*,/g)||[]).length;tick()},res=await Promise.all(parts.map((p,k)=>aiJson(PROMPT,p,'image/jpeg',cb(k))));
-  return toRows(res)}
-function toRows(res){
-  const out=[],seen=new Set();
-  for(const arr of res)for(const r of arr){const o=Array.isArray(r)?{categoria:r[0],producto:r[1],descripcion:r[2],unidad:r[3],precio:r[4]}:r;if(!o||!o.producto)continue;
-    const k=norm([o.producto,o.descripcion,o.unidad,o.precio].join('|'));if(seen.has(k))continue;seen.add(k);out.push(o)}
-  return out}
-
-
-async function pages(f,max){const lib=await loadPdfjs().catch(()=>null);if(!lib)throw{ai:'No se pudo cargar el lector de PDF. Revisa internet e intenta de nuevo.'};
-  let pdf;try{pdf=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise}catch(e){throw{ai:e&&e.name==='PasswordException'?'El PDF tiene contraseña. Quítala y vuelve a subirlo.':'No se pudo abrir el PDF. Puede estar dañado.'}}
-  const out=[];for(let n=1;n<=Math.min(pdf.numPages,max);n++){const pg=await pdf.getPage(n),w=pg.getViewport({scale:1}).width,vp=pg.getViewport({scale:Math.min(2.5,1700/w)}),c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;out.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.88)))}
-  return{blobs:out,total:pdf.numPages}}
-return{read:async f=>{S.imp=null;await readFile(f);return S.imp},pages,parsePrice}})();
-const isPdf=f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name||'');
-// Lista leída, pendiente de confirmar columnas y proveedor.
-let kimp=null,kBusy=false;
-const KF=[['name','Producto'],['desc','Descripción'],['unit','Unidad'],['price','Precio']];
-function impRows(){const{rows,map}=kimp,g=(r,k)=>map[k]==null?'':String(r[map[k]]??'').replace(/\s+/g,' ').trim(),out=[],bad=[];
-  for(const r of rows){let n=g(r,'name');const d=g(r,'desc'),p=map.price==null?NaN:LX.parsePrice(r[map.price]);if(!n&&!d)continue;if(!n)n=d;else if(d&&!norm(n).includes(norm(d)))n+=' '+d;if(!(p>0)){bad.push(n+' (sin precio)');continue}out.push({name:n,price:Math.round(p*100)/100,unit:g(r,'unit')})}
-  return{out,bad}}
-async function comFile(f){if(kBusy)return;kBusy=true;const job=++kJob;kT0=Date.now();kmsg='';kpm=null;kimp=null;kst='Leyendo '+f.name+'…';render();
-  try{
-    if(!isPdf(f)&&!/^image\//.test(f.type)&&/\.(xlsx?|csv)$/i.test(f.name)&&window.XLSX){try{const wb=XLSX.read(await f.arrayBuffer()),p=comParse(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''}),'');if(p.rows.length&&!p.bad.some(b=>/sin proveedor/.test(b))){if(job!==kJob)return;kst='';comLoad(p);return}}catch(e){}}
-    const I=await LX.read(f);if(job!==kJob)return;if(I){kst='';kimp={...I,map:{...I.map},prov:kprov.trim()||kf||''}}}
-  finally{if(job===kJob){kBusy=false;kT0=0;render();scrollTo(0,0)}}}
-function comImp(){const I=kimp,{out,bad}=impRows(),op=v=>'<option value="">—</option>'+I.hdr.map((h,i)=>`<option value="${i}" ${v===i?'selected':''}>${esc(h)}</option>`).join('');
-  return`<div class="card"><b>${esc(I.file)}</b><p class="mut">${I.img?'Leído con IA: compara los precios con el original antes de guardar. ':''}${I.cut?'La lista era muy larga y se leyó solo una parte. ':''}Confirma el proveedor y que cada columna corresponda.</p><label class="mut">Proveedor<input id="ki-p" list="ki-pl" autocomplete="off" placeholder="¿De qué proveedor es?" value="${esc(I.prov)}" style="width:100%"></label><datalist id="ki-pl">${[...new Map([...S.cr_proveedores.map(p=>p.nombre),...provs()].filter(Boolean).map(n=>[norm(n),n])).values()].map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
-  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0">${KF.map(([k,t])=>`<label class="mut">${t}<select data-kim="${k}" style="width:100%">${op(I.map[k])}</select></label>`).join('')}</div>
-  <p>${out.length} producto${out.length===1?'':'s'} con precio${bad.length?'. '+bad.length+' fila'+(bad.length===1?'':'s')+' sin precio no se cargará'+(bad.length===1?'':'n'):''}.</p><p id="ki-m" role="status" style="color:var(--red)">${esc(I.err||'')}</p><div class="row"><button id="ki-x">Cancelar</button><button class="pri" id="ki-ok" ${out.length?'':'disabled style="opacity:.5"'}>Revisar productos</button></div></div>
-  ${out.length?`<div class="card tw"><table><tr><th>Producto</th><th>Unidad</th><th>Precio</th></tr>${out.slice(0,8).map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.unit||'—')}</td><td><b>${money(r.price)}</b></td></tr>`).join('')}</table>${out.length>8?`<p class="mut">Y ${out.length-8} más.</p>`:''}</div>`:''}`}
 // ---------- Compras: lista de precios por proveedor y pedidos al proveedor ----------
 // comp = {id,name,prov,price,unit,pid}; oc = {id,prov,date,ts,items,status:'pedido'|'recibido'}. Los locales no leen estas colecciones.
 let kv='',kq='',kf='',csel={},ktx='',kprov='',kpm=null,kmsg='';
@@ -674,16 +534,14 @@ function comList(){
   <div class="card">${cap.map(c=>{const p=kprod(c),on=c.id in csel,st=p?calc(p).st:'';return`<div class="ki"><label><input type="checkbox" data-kc="${esc(c.id)}" ${on?'checked':''} aria-label="Pedir ${esc(c.name)} a ${esc(c.prov)}"></label><div><b>${esc(c.name)}</b><div class="mut">${esc(c.prov)} ${pBadge(c.prov,c.tipo)}</div>${c.price>0?`<span class="pr">${money(c.price)}</span><span class="mut">${c.unit?' por '+esc(c.unit):''}</span>`:`<span class="mut">Sin precio${c.unit?' · '+esc(c.unit):''}</span>`}${cnt[kk.get(c.id)]>1&&c.price===min[kk.get(c.id)]?' <span class="b ok">Mejor precio</span>':''}${p?`<div class="mut">Stock${norm(p.name)!==norm(c.name)?' de '+esc(p.name):''}: ${fmt(p.stock)} ${esc(p.unit)}${st!=='ok'?` <span class="b ${st}">${lab[st]}</span>`:''}</div>`:'<div><span class="b off">Sin asociar al stock</span></div>'}</div><button data-ke="${esc(c.id)}" aria-label="Editar ${esc(c.name)}">Editar</button>${on?`<div class="kq"><input data-kq="${esc(c.id)}" type="number" inputmode="decimal" min="0" step="any" placeholder="Cantidad" aria-label="Cantidad de ${esc(c.name)}" value="${esc(csel[c.id])}"><span class="mut">${esc(c.unit)}</span></div>`:''}</div>`}).join('')||'<p class="mut">Ningún producto coincide.</p>'}${L.length>cap.length?`<p class="mut">Se muestran 200 de ${L.length}. Usa el buscador para encontrar el resto.</p>`:''}</div><button id="k-new" style="margin-bottom:12px">Agregar un producto</button>
   ${selRows().length?`<div class="card kbar"><div id="k-bar">${barTxt()}</div><button class="pri" id="k-go">Realizar pedido</button></div>`:''}`}
 function comMas(){
-  if(kimp)return comImp();
   if(kpm){const N=kpm.rows.filter(x=>!x.o).length,ch=kpm.rows.filter(x=>x.o&&x.o.price!==x.c.price);
     return`<div class="card"><b>Revisa antes de guardar</b><p>${N} nuevo${N===1?'':'s'}, ${ch.length} con precio distinto y ${kpm.rows.length-N-ch.length} sin cambio de precio.</p>${kpm.bad.length?`<p style="color:var(--red)">No se cargará: ${esc(kpm.bad.slice(0,10).join(', '))}${kpm.bad.length>10?' y '+(kpm.bad.length-10)+' más':''}</p>`:''}<div class="row"><button id="k-x">Cancelar</button><button class="pri" id="k-ok">Guardar ${kpm.rows.length} producto${kpm.rows.length===1?'':'s'}</button></div></div>
     <div class="card tw"><table><tr><th>Producto</th><th>Proveedor</th><th>Precio</th><th>Unidad</th></tr>${kpm.rows.slice(0,200).map(({o,c})=>`<tr><td>${esc(c.name)}</td><td>${esc(c.prov)}</td><td><span>${o&&o.price!==c.price?`<span class="mut">${money(o.price)} → </span>`:''}<b>${money(c.price)}</b></span></td><td>${esc(c.unit||'—')}</td></tr>`).join('')}</table>${kpm.rows.length>200?`<p class="mut">Y ${kpm.rows.length-200} más.</p>`:''}</div>`}
-  return`<div class="card"><b>Leer lista de precios</b><p class="mut">Sube la lista del proveedor en PDF, foto o Excel. Se leen productos y precios, y los revisas antes de guardar.</p><input id="k-f" type="file" accept=".pdf,application/pdf,image/*,.xlsx,.xls,.csv" aria-label="Subir lista de precios" style="width:100%" ${kBusy?'disabled':''}><p class="mut" id="k-st" role="status" style="margin-bottom:0">${esc(kst+kEl())}</p>${kBusy?'<button id="k-stop" style="margin-top:8px">Cancelar lectura</button>':''}</div>
-  <div class="card"><b>Plantilla de Excel</b><p class="mut">Para cargar varios proveedores en un solo archivo. Llénala y súbela arriba. Columnas: Producto, Proveedor, Precio y Unidad. La plantilla trae lo que ya tienes cargado y tus productos de stock. Las filas sin proveedor ni precio se ignoran.</p><div class="row"><button id="k-tpl">Descargar plantilla</button></div></div>
+  return`<div class="card"><b>Cargar desde Excel</b><p class="mut">Columnas: Producto, Proveedor, Precio y Unidad. La plantilla trae lo que ya tienes cargado y tus productos de stock. Las filas sin proveedor ni precio se ignoran.</p><div class="row"><button id="k-tpl">Descargar plantilla</button><input id="k-f" type="file" accept=".xlsx,.xls,.csv" aria-label="Subir lista de compras"></div></div>
   <div class="card"><b>O pega una lista</b><p class="mut">Un producto por línea, por ejemplo "Tomate kg $1.200". Para varios proveedores, escribe "Proveedor: nombre" en una línea y debajo sus productos.</p><input id="k-p" list="k-pl" placeholder="Proveedor" aria-label="Proveedor" autocomplete="off" value="${esc(kprov)}" style="width:100%;margin-bottom:8px"><datalist id="k-pl">${provs().map(p=>`<option value="${esc(p)}">`).join('')}</datalist><textarea class="kt" id="k-t" rows="6" aria-label="Lista de productos y precios" placeholder="Tomate kg $1.200&#10;Limón kg $900">${esc(ktx)}</textarea><button class="pri" id="k-rev" style="margin-top:8px">Revisar lista</button></div>`}
 function comOc(){
   const A=S.oc.slice().sort((a,b)=>(a.status==='recibido')-(b.status==='recibido')||b.ts-a.ts).slice(0,100);
-  return A.length?A.map(o=>`<details class="card" ${o.status==='pedido'?'open':''}><summary><b>${esc(o.prov)}</b> <span class="b ${o.status==='pedido'?'low':'ok'}">${o.status==='pedido'?'Por recibir':'Recibido'}</span><div class="mut">${esc(new Date(o.ts).toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'}))} · ${o.items.length} producto${o.items.length===1?'':'s'} · ${money(ocTot(o))}${o.folio?' · Factura '+esc(o.folio):''}</div></summary>${o.items.map(i=>`<div class="hl"><b>${esc(i.name)}</b><span>${fmt(i.qty)} ${esc(i.unit)}</span><span>${money(i.qty*i.price)}</span></div>`).join('')}<div class="row" style="margin-top:10px">${o.status==='pedido'?`<button class="pri" data-krc="${esc(o.id)}">Ingresar productos</button><button data-kwa="${esc(o.id)}">Enviar por WhatsApp</button><button data-kcp="${esc(o.id)}">Copiar pedido</button><button data-kan="${esc(o.id)}" style="color:var(--red)">Anular</button>`:`<button data-kcp="${esc(o.id)}">Copiar pedido</button>`}</div></details>`).join(''):'<div class="card mut">Todavía no hay pedidos a proveedores. Marca productos en la pestaña Productos y toca "Realizar pedido".</div>'}
+  return A.length?A.map(o=>`<details class="card" ${o.status==='pedido'?'open':''}><summary><b>${esc(o.prov)}</b> <span class="b ${o.status==='pedido'?'low':'ok'}">${o.status==='pedido'?'Por recibir':'Recibido'}</span><div class="mut">${esc(new Date(o.ts).toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'}))} · ${o.items.length} producto${o.items.length===1?'':'s'} · ${money(ocTot(o))}</div></summary>${o.items.map(i=>`<div class="hl"><b>${esc(i.name)}</b><span>${fmt(i.qty)} ${esc(i.unit)}</span><span>${money(i.qty*i.price)}</span></div>`).join('')}<div class="row" style="margin-top:10px">${o.status==='pedido'?`<button class="pri" data-krc="${esc(o.id)}">Ingresar productos</button><button data-kwa="${esc(o.id)}">Enviar por WhatsApp</button><button data-kcp="${esc(o.id)}">Copiar pedido</button><button data-kan="${esc(o.id)}" style="color:var(--red)">Anular</button>`:`<button data-kcp="${esc(o.id)}">Copiar pedido</button>`}</div></details>`).join(''):'<div class="card mut">Todavía no hay pedidos a proveedores. Marca productos en la pestaña Productos y toca "Realizar pedido".</div>'}
 // Gastos por proveedor: suma cantidad x precio de los pedidos hechos en Compras (los anulados se borran, así que no cuentan).
 let gper='mes',gopen='';
 const GP={mes:'Este mes',ant:'Mes pasado',tri:'Últimos 3 meses',ano:'Este año',todo:'Todo'};
@@ -718,7 +576,7 @@ function comRecv(o){
       for(const id of a.cs){const c=S.comp.find(y=>y.id===id);if(c&&c.pid!==p.id)await put('comp',{...c,pid:p.id})}}
     kmsg='Pedido de '+o.prov+' ingresado: '+add.size+' producto'+(add.size===1?'':'s')+' al stock.';close()}}
 document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t||role==='sol'||lu)return;const d=t.dataset,oc=id=>S.oc.find(o=>o.id===id);
-  if(d.kv!==undefined){kv=d.kv;kmsg='';if(!kBusy)kst='';render()}
+  if(d.kv!==undefined){kv=d.kv;kmsg='';render()}
   else if(d.kf!==undefined){kf=d.kf;render()}
   else if(d.kpv){kv='';kmsg='';kf=S.comp.find(c=>norm(c.prov)===norm(d.kpv)).prov;kq='';render();scrollTo(0,0)}
   else if(d.kpe)provEdit(d.kpe);
@@ -732,11 +590,6 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
   else if(t.id==='k-new')comEdit();
   else if(t.id==='k-rev'){comLoad(comText(ktx,kprov.trim()));render();scrollTo(0,0)}
   else if(t.id==='k-x'){kpm=null;render()}
-  else if(t.id==='k-stop'){kJob++;kBusy=false;kT0=0;kst='Lectura cancelada.';render()}
-  else if(t.id==='inv-stop'){invJob++;invT0=0;invMsg='Lectura cancelada.';render()}
-  else if(t.id==='ki-x'){kimp=null;render()}
-  else if(t.id==='ki-ok'){const pv=kimp.prov.trim();if(!pv){kimp.err='Escribe o elige el proveedor.';render();const x=$('ki-p');if(x)x.focus();return}
-    const c=provCfg(pv),{out,bad}=impRows();kimp=null;comLoad({rows:out.map(x=>({...x,prov:c?c.nombre:pv})),bad});render();scrollTo(0,0)}
   else if(t.id==='k-ok'&&kpm){const a=kpm.rows.map(x=>x.c);kpm=null;ktx='';kv='';kf='';kq='';await bulkPut('comp',a);kmsg=a.length+' producto'+(a.length===1?' guardado.':'s guardados.');render();scrollTo(0,0)}
   else if(t.id==='k-tpl'){const have=new Set(S.comp.map(c=>c.pid)),ws=XLSX.utils.aoa_to_sheet([['Producto','Proveedor','Precio','Unidad'],...S.comp.slice().sort((a,b)=>cmp(a.name,b.name)).map(c=>[c.name,c.prov,c.price,c.unit]),...S.products.filter(p=>!have.has(p.id)).sort((a,b)=>cmp(a.name,b.name)).map(p=>[p.name,null,null,p.unit||''])]);
     ws['!cols']=[{wch:32},{wch:24},{wch:12},{wch:10}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Compras');save('plantilla_compras.xlsx',wb)}
@@ -751,11 +604,10 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
   else if(d.kan){const o=oc(d.kan);if(o&&await ask('¿Anular el pedido a '+o.prov+'? Si ya se lo enviaste, avísale también al proveedor.','Anular pedido')){if(db)await db.collection('oc').doc(o.id).delete();S.oc=S.oc.filter(x=>x.id!==o.id);persist();render()}}
 });
 const tell=t=>new Promise(res=>{const d=box(`<p style="margin:0 0 12px">${esc(t)}</p><button class="pri">Entendido</button>`),b=d.querySelector('button');b.focus();b.onclick=()=>{d.remove();res()}});
-document.addEventListener('input',e=>{const T=e.target;if(T.id==='kq'){kq=T.value;render()}else if(T.id==='k-t')ktx=T.value;else if(T.id==='k-p')kprov=T.value;else if(T.id==='ki-p'){kimp.prov=T.value;kimp.err=''}else if(T.dataset.kq){csel[T.dataset.kq]=T.value;const b=$('k-bar');if(b)b.innerHTML=barTxt()}});
+document.addEventListener('input',e=>{const T=e.target;if(T.id==='kq'){kq=T.value;render()}else if(T.id==='k-t')ktx=T.value;else if(T.id==='k-p')kprov=T.value;else if(T.dataset.kq){csel[T.dataset.kq]=T.value;const b=$('k-bar');if(b)b.innerHTML=barTxt()}});
 document.addEventListener('change',async e=>{const T=e.target;
   if(T.dataset.kc){const c=S.comp.find(x=>x.id===T.dataset.kc),p=kprod(c);if(T.checked){const s=p&&sameU(c,p)?calc(p).sug:0;csel[c.id]=s>0?String(s):''}else delete csel[c.id];render();const q=[...document.querySelectorAll('[data-kq]')].find(x=>x.dataset.kq===c.id);if(q)q.focus({preventScroll:true});return}
-  if(T.dataset.kim){const k=T.dataset.kim;if(T.value==='')delete kimp.map[k];else kimp.map[k]=+T.value;render();return}
-  if(T.id==='k-f'&&T.files[0]){const f=T.files[0];T.value='';comFile(f)}});
+  if(T.id==='k-f'&&T.files[0]){try{const wb=XLSX.read(await T.files[0].arrayBuffer());comLoad(comParse(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''}),kprov.trim()))}catch(x){kpm=null;kmsg='No se pudo leer el archivo.'}T.value='';render();scrollTo(0,0)}});
 // ---------- Avisos al teléfono cuando un local hace un pedido ----------
 const AV=''; // dirección del servicio de avisos (carpeta /avisos); vacío = función apagada
 let avOn=false,avBusy=false,avMsg='';
@@ -1002,34 +854,13 @@ const UN={kgs:'kg',kilo:'kg',kilos:'kg',k:'kg',g:'gr',grs:'gr',gramo:'gr',gramos
 const unit=u=>{const x=norm(u).replace(/[^a-z]/g,'');return UN[x]||x};
 function unitBad(x){const p=S.products.find(y=>y.id===x.id);return p&&unit(x.u)&&unit(p.unit)&&unit(x.u)!==unit(p.unit)?p:null}
 async function shrink(file){const img=await createImageBitmap(file);const sc=Math.min(1,1600/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',0.85))}
-// Una lectura puede traer varias facturas: ifac = [{folio,raz,fecha,prov,oc}] y cada línea apunta a la suya con r.g.
-// prov: nombre del proveedor en Compras, '+' = crear con la razón social, '-' = no guardar precios, '' = falta elegir.
-let ifac=[];
-const provAll=()=>[...new Map([...S.comp.map(c=>c.prov),...S.cr_proveedores.map(p=>p.nombre)].filter(Boolean).map(n=>[norm(n),n])).values()].sort((a,b)=>a.localeCompare(b));
-function provNear(n){const z=x=>norm(x).replace(/[^a-z0-9]/g,''),k=z(n);if(!k)return'';const al=S.cr_proveedores.find(p=>(p.alias||[]).some(a=>z(a)===k));if(al)return al.nombre;
-  const N=provAll();return N.find(x=>z(x)===k)||N.find(x=>{const y=z(x);return y.length>3&&(k.includes(y)||y.includes(k))})||N.find(x=>lev(k,z(x))<=(k.length>5?2:1))||''}
-const ocPend=pv=>S.oc.filter(o=>o.status==='pedido'&&norm(o.prov)===norm(pv)).sort((a,b)=>b.ts-a.ts);
-const facProv=g=>g.prov==='+'?g.raz:g.prov==='-'?'':g.prov,facDup=g=>g.folio&&facProv(g)&&S.oc.find(o=>o.folio===g.folio&&norm(o.prov)===norm(facProv(g)));
-const facTot=i=>(inv||[]).filter(x=>x.g===i).reduce((a,x)=>a+x.q*(x.p||0),0);
-const facBad=x=>x.pr>0&&x.t0>0&&x.q0>0&&Math.abs(x.pr*x.q0-x.t0)>Math.max(5,x.t0*.02);
-function facLoad(R,cat){ifac=[];const T=today();return R.map(x=>Array.isArray(x)?{factura:x[0],proveedor:x[1],fecha:x[2],nombre:x[3],cantidad:x[4],unidad:x[5],precio:x[6],total:x[7],stock:x[8]}:x).filter(x=>x&&x.nombre).map(x=>{
-    const folio=String(x.factura??'').replace(/[^0-9A-Za-z-]/g,''),raz=String(x.proveedor||'').replace(/\s+/g,' ').trim(),fe=String(x.fecha||'');let g=ifac.findIndex(y=>y.folio===folio&&norm(y.raz)===norm(raz));
-    if(g<0){const prov=provNear(raz),pe=prov?ocPend(prov):[];g=ifac.push({folio,raz,fecha:/^20\d\d-\d\d-\d\d$/.test(fe)&&fe<=T&&fe>addD(T,-400)?fe:T,prov,oc:pe.length===1?pe[0].id:''})-1}
-    const n=String(x.nombre).trim(),c=cat[+x.stock-1],q=+x.cantidad||0,pr=Math.max(0,LX.parsePrice(x.precio)||0),t0=Math.max(0,LX.parsePrice(x.total)||0);
-    // El costo real es el total de la línea dividido por la cantidad: así incluye los descuentos.
-    return{n,o:n,q,u:String(x.unidad||'').trim(),g,pr,t0,q0:q,p:t0&&q?Math.round(t0/q*100)/100:pr,...linkLine(n,c&&c.id)}})}
-function facHead(){return ifac.map((g,i)=>{if(!inv.some(x=>x.g===i))return'';const pv=facProv(g),pe=pv?ocPend(pv):[],dup=facDup(g);
-  return`<div style="border:1px solid var(--bd);border-radius:10px;padding:12px;margin:10px 0"><b>${g.folio?'Factura '+esc(g.folio):'Factura'+(ifac.length>1?' '+(i+1):'')}</b> <span class="mut">${esc(new Date(g.fecha+'T12:00').toLocaleDateString('es',{day:'numeric',month:'long',year:'numeric'}))}</span>${g.raz?`<div class="mut">${esc(g.raz)}</div>`:''}
-  <label class="mut" style="display:block;margin-top:8px">Proveedor<select class="ig" data-i="${i}" data-f="prov" style="width:100%"><option value="">Elige el proveedor…</option>${g.raz&&!provAll().some(n=>norm(n)===norm(g.raz))?`<option value="+" ${g.prov==='+'?'selected':''}>Crear: ${esc(g.raz)}</option>`:''}<option value="-" ${g.prov==='-'?'selected':''}>No guardar precios</option>${provAll().map(n=>`<option value="${esc(n)}" ${norm(n)===norm(g.prov)?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
-  ${pe.length?`<label class="mut" style="display:block;margin-top:8px">¿Es de un pedido hecho en Compras?<select class="ig" data-i="${i}" data-f="oc" style="width:100%"><option value="">No, es una compra aparte</option>${pe.map(o=>`<option value="${esc(o.id)}" ${o.id===g.oc?'selected':''}>Sí, el pedido del ${esc(new Date(o.ts).toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'}))} (${o.items.length} producto${o.items.length===1?'':'s'})</option>`).join('')}</select></label>`:''}
-  <p style="margin:8px 0 0">Total de los productos: <b id="ift-${i}">${money(facTot(i))}</b></p>${dup?'<p style="color:var(--red);margin:6px 0 0">Esta factura ya fue ingresada. Si la confirmas, se suma dos veces.</p>':''}</div>`}).join('')}
 function invCard(){
-  let h='<div class="card"><b>Ingresar desde factura</b><p class="mut">Saca una foto o sube el PDF de la factura: se leen productos, cantidades y precios, y los ingresas después de revisarlos. Los precios los ven solo tú y bodega.</p><label class="mut" style="display:block">Sacar foto<input id="inv" type="file" accept="image/*" capture="environment" style="width:100%"></label><label class="mut" style="display:block;margin-top:10px">Subir PDF o foto guardada<input id="inv2" type="file" accept=".pdf,application/pdf,image/*" style="width:100%"></label>';
-  if(invMsg)h+='<p class="mut" id="inv-st" role="status">'+esc(invMsg)+'</p>'+(invT0?'<button id="inv-stop">Cancelar lectura</button>':'');
+  let h='<div class="card"><b>Ingresar desde factura (foto)</b><p class="mut">Saca una foto a la factura: se leen productos y cantidades (sin precios) y los ingresas al stock después de revisarlos.</p><div class="row"><input id="inv" type="file" accept="image/*" capture="environment"></div>';
+  if(invMsg)h+='<p class="mut">'+esc(invMsg)+'</p>';
   const un=(inv||[]).filter(r=>!r.id).length,rv=(inv||[]).filter(r=>r.s==='rev').length;if(un)h+='<p class="mut"><span class="b crit">'+un+' sin asociar</span> Elige el producto del stock, o "Crear producto nuevo".</p>';if(rv)h+='<p class="mut"><span class="b low">'+rv+' por revisar</span> La app sugirió el producto. Si está bien, toca "Es correcto"; si no, elige otro.</p>';
   if(inv&&inv.length){
     const ops=S.products.slice().sort((a,b)=>cmp(a.name,b.name));
-    h+=facHead()+'<div class="tw"><table><tr><th>Producto leído</th><th>Cant.</th><th>Unidad</th><th>Precio unitario</th><th>Ingresar a</th><th></th></tr>'+inv.map((r,i)=>`<tr><td><input class="ir" data-i="${i}" data-f="n" value="${esc(r.n)}">${ifac.length>1?`<div class="mut">${ifac[r.g].folio?'Factura '+esc(ifac[r.g].folio):'Factura '+(r.g+1)}</div>`:''}</td><td><input class="ir" data-i="${i}" data-f="q" type="number" min="0" step="any" value="${esc(r.q)}" style="width:80px"></td><td><input class="ir" data-i="${i}" data-f="u" value="${esc(r.u)}" style="width:70px"></td><td><div><input class="ir" data-i="${i}" data-f="p" inputmode="decimal" aria-label="Precio unitario" value="${r.p?esc(String(r.p).replace('.',',')):''}" placeholder="Sin precio" style="width:110px"><div class="mut" data-lt="${i}">${r.p?'Total '+money(r.p*r.q):''}</div>${facBad(r)?`<div class="mut" style="color:var(--amb);white-space:normal">La factura dice ${money(r.pr)} por unidad y ${money(r.t0)} en total. Puede ser un descuento; si no, revisa la cantidad.</div>`:''}</div></td><td><div style="flex:1;min-width:0"><select class="is" data-i="${i}" aria-label="Producto del stock" style="max-width:100%;width:100%"><option value="">Elige el producto…</option><option value="new" ${r.id==='new'?'selected':''}>＋ Crear producto nuevo</option>${ops.map(p=>`<option value="${esc(p.id)}" ${p.id===r.id?'selected':''}>${esc(p.name)}${p.unit?' ('+esc(p.unit)+')':''}</option>`).join('')}</select><div style="margin-top:6px">${!r.id?'<span class="b crit">Sin asociar</span>':r.id==='new'?'<span class="b low">Producto nuevo</span>':r.s==='rev'?`<span class="b low">Revisar</span> <button data-iok="${i}" style="min-height:34px;padding:4px 10px">Es correcto</button>`:'<span class="b ok">Asociado</span>'}</div>${unitBad(r)?`<div class="mut" style="color:var(--red);margin-top:6px;white-space:normal">La factura dice ${esc(r.u)} y tu stock va en ${esc(unitBad(r).unit)}. Escribe la cantidad en ${esc(unitBad(r).unit)} y cambia la unidad.</div>`:''}</div></td><td><button data-x="${i}">✕</button></td></tr>`).join('')+'</table></div><button class="pri" id="igo" style="margin-top:8px">Confirmar ingreso al stock</button>';
+    h+='<div class="tw"><table><tr><th>Producto leído</th><th>Cant.</th><th>Unidad</th><th>Ingresar a</th><th></th></tr>'+inv.map((r,i)=>`<tr><td><input class="ir" data-i="${i}" data-f="n" value="${esc(r.n)}"></td><td><input class="ir" data-i="${i}" data-f="q" type="number" min="0" step="any" value="${esc(r.q)}" style="width:80px"></td><td><input class="ir" data-i="${i}" data-f="u" value="${esc(r.u)}" style="width:70px"></td><td><div style="flex:1;min-width:0"><select class="is" data-i="${i}" aria-label="Producto del stock" style="max-width:100%;width:100%"><option value="">Elige el producto…</option><option value="new" ${r.id==='new'?'selected':''}>＋ Crear producto nuevo</option>${ops.map(p=>`<option value="${esc(p.id)}" ${p.id===r.id?'selected':''}>${esc(p.name)}${p.unit?' ('+esc(p.unit)+')':''}</option>`).join('')}</select><div style="margin-top:6px">${!r.id?'<span class="b crit">Sin asociar</span>':r.id==='new'?'<span class="b low">Producto nuevo</span>':r.s==='rev'?`<span class="b low">Revisar</span> <button data-iok="${i}" style="min-height:34px;padding:4px 10px">Es correcto</button>`:'<span class="b ok">Asociado</span>'}</div>${unitBad(r)?`<div class="mut" style="color:var(--red);margin-top:6px;white-space:normal">La factura dice ${esc(r.u)} y tu stock va en ${esc(unitBad(r).unit)}. Escribe la cantidad en ${esc(unitBad(r).unit)} y cambia la unidad.</div>`:''}</div></td><td><button data-x="${i}">✕</button></td></tr>`).join('')+'</table></div><button class="pri" id="igo" style="margin-top:8px">Confirmar ingreso al stock</button>';
   }
   return h+'</div>';
 }
@@ -1093,34 +924,22 @@ document.addEventListener('click',async e=>{
   if(t.dataset.iok!==undefined){inv[+t.dataset.iok].s='ok';invMsg='';render();return}
   if(t.id==='igo'){
     const L=inv||[],nq=L.filter(r=>!(r.q>0)).length,na=L.filter(r=>!r.id).length,nr=L.filter(r=>r.s==='rev').length,nu=L.filter(unitBad).length,nn=L.filter(r=>r.id==='new'&&!r.n.trim()).length;
-    const gp=ifac.filter((g,i)=>!g.prov&&L.some(r=>r.g===i&&r.p>0)).length,ps=[gp&&gp+' factura'+(gp===1?'':'s')+' sin proveedor',na&&na+' sin asociar',nr&&nr+' por revisar',nq&&nq+' sin cantidad',nu&&nu+' con unidad distinta',nn&&nn+' sin nombre'].filter(Boolean);
+    const ps=[na&&na+' sin asociar',nr&&nr+' por revisar',nq&&nq+' sin cantidad',nu&&nu+' con unidad distinta',nn&&nn+' sin nombre'].filter(Boolean);
     if(ps.length){invMsg='Falta resolver antes de ingresar: '+ps.join(', ')+'. Lo que no quieras ingresar, quítalo con ✕.';render();$('t-fac').scrollIntoView({behavior:'smooth'});return}
     const agg=new Map();
     for(const r of inv||[]){if(!r.n||!(r.q>0))continue;const k=r.id!=='new'?r.id:('n:'+norm(r.n));const a=agg.get(k);if(a){a.q+=r.q;a.os.push(r.o||r.n)}else agg.set(k,{...r,os:[r.o||r.n]})}
     if(!agg.size)return msg('No hay cantidades para ingresar');
     const un=[...agg.values()].filter(r=>r.id==='new'&&!S.products.some(x=>norm(x.name)===norm(r.n))).length;
     if(un&&!await ask('Se crearán '+un+' producto(s) nuevo(s) en el stock. ¿Continuar?'))return;
-    const dp=ifac.filter((g,i)=>L.some(r=>r.g===i)&&facDup(g));if(dp.length&&!await ask('Ya ingresaste la factura '+dp.map(g=>g.folio+' de '+facProv(g)).join(', ')+'. Si continúas, el stock se suma dos veces.','Ingresar igual'))return;
-    const facs=ifac,rows=L.slice(),key=r=>r.id!=='new'?r.id:'n:'+norm(r.n),pm2=new Map();inv=null;ifac=[];invMsg='Guardando…';render();
     const ts=Date.now();let nw=0,up=0;const seenK=new Set();
     for(const r of agg.values()){
       let p=r.id!=='new'?S.products.find(x=>x.id===r.id):S.products.find(x=>norm(x.name)===norm(r.n));
       if(p){await put('products',{...p,stock:p.stock+r.q});up++}
       else{p={id:uid(),name:r.n,cat:'',unit:r.u,stock:r.q,min:0};await put('products',p);nw++}
-      pm2.set(key(r),p);const g0=facs[r.g];await put('moves',{id:uid(),pid:p.id,type:'entrada',qty:r.q,ts,note:'Factura'+(g0&&g0.folio?' '+g0.folio:'')+(g0&&facProv(g0)?' '+facProv(g0):'')});
+      await put('moves',{id:uid(),pid:p.id,type:'entrada',qty:r.q,ts,note:'Factura'});
       for(const o of r.os){const k=clean(o);const old=S.syn.find(x=>x.k===k);if(k&&!seenK.has(k)&&(old?old.pid!==p.id:k!==clean(p.name))){seenK.add(k);await put('syn',old?{...old,pid:p.id,raw:o}:{id:uid(),k,pid:p.id,raw:o})}}
     }
-    // Precios: actualizan la lista del proveedor y el gasto queda registrado en Compras.
-    let np=0;
-    for(const[i,g]of facs.entries()){const pv=facProv(g),R=rows.filter(r=>r.g===i&&r.q>0&&pm2.has(key(r)));if(!pv||!R.length)continue;const items=[];
-      for(const r of R){const p=pm2.get(key(r)),un=r.u||p.unit||'';let c=S.comp.find(x=>x.pid===p.id&&norm(x.prov)===norm(pv));
-        if(r.p>0){c=c?{...c,price:r.p,unit:un,ts}:{id:uid(),name:p.name,prov:pv,price:r.p,unit:un,pid:p.id,ts};await put('comp',c);if(!S.comp.some(x=>x.id===c.id))S.comp.push(c);np++}
-        else if(!c){c={id:uid(),name:p.name,prov:pv,price:0,unit:un,pid:p.id,ts};await put('comp',c);if(!S.comp.some(x=>x.id===c.id))S.comp.push(c)}
-        const e=items.find(x=>x.pid===p.id&&unit(x.unit)===unit(un));if(e){const v=e.qty*e.price+r.q*r.p;e.qty+=r.q;e.price=Math.round(v/e.qty*100)/100}else items.push({cid:c?c.id:'',pid:p.id,name:p.name,unit:un,qty:r.q,price:r.p||0})}
-      const o=g.oc&&S.oc.find(x=>x.id===g.oc&&x.status==='pedido'&&norm(x.prov)===norm(pv));
-      if(o||items.some(x=>x.price>0))await put('oc',o?{...o,items,status:'recibido',rts:ts,folio:g.folio}:{id:uid(),prov:pv,date:g.fecha,ts:new Date(g.fecha+'T12:00').getTime(),items,status:'recibido',rts:ts,folio:g.folio,by:who()});
-      const cf=provCfg(pv);if(cf&&g.raz&&norm(g.raz)!==norm(cf.nombre)&&!(cf.alias||[]).some(a=>norm(a)===norm(g.raz)))await put('cr_proveedores',{...cf,alias:[...(cf.alias||[]),g.raz].slice(-10)})}
-    inv=null;invMsg='';tab='stock';msg(up+' actualizados, '+nw+' nuevos'+(np?', '+np+' precios guardados en Compras':''));
+    inv=null;invMsg='';tab='stock';msg(up+' actualizados, '+nw+' nuevos');
     return;
   }
   if(t.id==='xo'){
@@ -1189,11 +1008,7 @@ document.addEventListener('input',e=>{
   if(T.id==='oq'){oq=T.value;$('olist').innerHTML=orderList();return}
   if(T.classList.contains('eq')){edr[T.dataset.o+'|'+T.dataset.p]=T.value;return}
   if(T.classList.contains('rm')){rzd[T.dataset.o]=T.value;return}
-  if(T.classList.contains('ir')){const r=inv&&inv[+T.dataset.i];if(r){const k=T.dataset.f,i=T.dataset.i;if(k==='p'){r.p=Math.max(0,LX.parsePrice(T.value)||0);r.tf=r.p*r.q}
-    else if(k==='q'){const tot=r.tf??(r.t0||r.p*r.q);r.tf=tot;r.q=+T.value||0;if(tot&&r.q){r.p=Math.round(tot/r.q*100)/100;const x=document.querySelector(`.ir[data-f="p"][data-i="${i}"]`);if(x)x.value=String(r.p).replace('.',',')}}
-    else r[k]=T.value;
-    if(k!=='n'&&k!=='u'){const l=document.querySelector(`[data-lt="${i}"]`),g=$('ift-'+r.g);if(l)l.textContent=r.p?'Total '+money(r.p*r.q):'';if(g)g.textContent=money(facTot(r.g))}}return}
-  if(T.classList.contains('ig')){const g=ifac[+T.dataset.i];if(g){g[T.dataset.f]=T.value;if(T.dataset.f==='prov'){const pe=facProv(g)?ocPend(facProv(g)):[];g.oc=pe.length===1?pe[0].id:''}invMsg='';render()}return}
+  if(T.classList.contains('ir')){const r=inv&&inv[+T.dataset.i];if(r)r[T.dataset.f]=T.dataset.f==='q'?(+T.value||0):T.value;return}
   if(T.classList.contains('is')){const r=inv&&inv[+T.dataset.i];if(r){r.id=T.value;r.s=r.id?'ok':'';invMsg='';render()}return}
   if(T.id==='pl'){pl=T.value;render();return}if(T.id==='pdt'){pdt=T.value;return}
   if(T.id==='fd'){fd=T.value;render();loadDay(fd);return}if(T.id==='fl'){fl=T.value;render();return}
@@ -1212,18 +1027,16 @@ document.addEventListener('change',async e=>{
     }catch(er){msg('No se pudo leer el respaldo')}
     return;
   }
-  if((e.target.id==='inv'||e.target.id==='inv2')&&e.target.files[0]){
-    const f=e.target.files[0];e.target.value='';invMsg='Leyendo la factura…';inv=null;const job=++invJob;invT0=Date.now();render();
+  if(e.target.id==='inv'&&e.target.files[0]){
+    const f=e.target.files[0];e.target.value='';invMsg='Leyendo la factura…';inv=null;render();
     try{
       
-      const PG=isPdf(f)?f.size<=13e6?{blobs:[f],total:1}:await waitMax(LX.pages(f,6),60000):{blobs:[await waitMax(shrink(f),30000)],total:1};
+      const blob=await shrink(f);
       const cat=S.products.slice().sort((a,b)=>cmp(a.name,b.name));
-      const r=[];for(const[n,blob]of PG.blobs.entries()){if(job!==invJob)return;if(PG.blobs.length>1){invMsg='Leyendo la factura, página '+(n+1)+' de '+PG.blobs.length+'…';render()}
-      const q=await readInvoice('Este archivo trae una o varias facturas o guías de compra de Chile. Extrae cada línea de producto. Responde solo con un arreglo JSON de arreglos, uno por línea, en este orden: [factura, proveedor, fecha, nombre, cantidad, unidad, precio, total, stock]. "factura": número (folio) del documento, como texto. "proveedor": razón social de quien EMITE el documento, no del cliente (el cliente es Mil Sabores o el restaurante). "fecha": fecha de emisión como AAAA-MM-DD. "nombre": copiado tal como está escrito. "cantidad": número. "unidad": texto, o "" si no aparece. "precio": precio unitario en pesos, número sin puntos ni símbolo ("$4.690" es 4690). "total": valor de la línea en pesos, ya con descuento, número. "stock": número del producto de la lista PRODUCTOS que es el mismo artículo, aunque esté escrito distinto o abreviado; si ninguno corresponde o tienes dudas, null. Usa null si no aparece precio o total. No incluyas subtotales, IVA ni totales de la factura. No inventes líneas. Si el mismo documento viene repetido (original y copia cedible), extráelo una sola vez. Si no hay productos legibles responde [].\nPRODUCTOS:\n'+cat.map((p,i)=>(i+1)+'. '+p.name+(p.unit?' ('+p.unit+')':'')).join('\n'),{images:[blob]});if(q.cut)PG.cut=true;r.push(...q)}
-      if(job!==invJob)return;invT0=0;
-      inv=facLoad(r,cat);
-      invMsg=inv.length?'Compara cantidades y precios con la factura y confirma el ingreso'+(PG.cut?'. El archivo era muy largo y se leyó solo una parte':'')+(PG.total>PG.blobs.length?'. Solo se leyeron las primeras '+PG.blobs.length+' páginas de '+PG.total:''):'No se pudieron leer productos. Prueba con una foto más clara.';
-    }catch(err){if(job!==invJob)return;invT0=0;invMsg=err&&err.ai?err.ai:aiErr(err)}
+      const r=await readInvoice('Esta es la foto de una factura de compra. Extrae cada producto con su cantidad (número) y su unidad si aparece. Ignora precios, totales e impuestos. Copia "nombre" tal como está escrito en la factura. En "stock" pon el número del producto de la lista PRODUCTOS que es el mismo artículo, aunque esté escrito distinto o abreviado; si ninguno corresponde o tienes dudas, pon null. No inventes líneas. Responde solo con un arreglo JSON de objetos {"nombre":string,"cantidad":number,"unidad":string,"stock":number|null}. Si no hay productos legibles responde [].\nPRODUCTOS:\n'+cat.map((p,i)=>(i+1)+'. '+p.name+(p.unit?' ('+p.unit+')':'')).join('\n'),{images:[blob]});
+      inv=(Array.isArray(r)?r:[]).filter(x=>x&&x.nombre).map(x=>{const n=String(x.nombre).trim(),c=cat[+x.stock-1];return{n,o:n,q:+x.cantidad||0,u:String(x.unidad||'').trim(),...linkLine(n,c&&c.id)}});
+      invMsg=inv.length?'Compara las cantidades con la factura y confirma el ingreso':'No se pudieron leer productos. Prueba con una foto más clara.';
+    }catch(err){invMsg=aiErr(err)}
     render();return;
   }
   if(e.target.id!=='file'||!e.target.files[0])return;
@@ -1293,7 +1106,7 @@ $('lReset').onclick=()=>doLogin(true);
     fbAuth=au.getAuth(fbApp);FX={...ap,...au,...st,fs};
     au.onAuthStateChanged(fbAuth,u=>{
       unsubs.forEach(f=>f());unsubs=[];lu=null;
-      if(!u){db=null;dbReady=false;role=null;myloc='';fl='';pl=LOC[0];draft={};sv();gs={step:'role',msg:''};S.products=[];S.moves=[];S.orders=[];S.pron=[];S.cr_proveedores=[];S.comp=[];S.oc=[];csel={};kpm=null;kimp=null;ifac=[];inv=null;invMsg='';kst='';ktx='';kmsg='';pm=null;ptx='';pmsg='';S.syn=[];S.arch=[];S.fav={};S.usr=[];S.eq={};for(const k in pinMem)delete pinMem[k];rulesOk=null;
+      if(!u){db=null;dbReady=false;role=null;myloc='';fl='';pl=LOC[0];draft={};sv();gs={step:'role',msg:''};S.products=[];S.moves=[];S.orders=[];S.pron=[];S.cr_proveedores=[];S.comp=[];S.oc=[];csel={};kpm=null;ktx='';kmsg='';pm=null;ptx='';pmsg='';S.syn=[];S.arch=[];S.fav={};S.usr=[];S.eq={};for(const k in pinMem)delete pinMem[k];rulesOk=null;
         showLogin(true,outMsg||'Entra con el usuario de tu local o con la cuenta de la empresa.');outMsg='';loadAcc();render();return}
       window.__who=u.email;
       if(!u.email.endsWith(LDOM)){start(null);return}
@@ -1319,14 +1132,24 @@ $('lReset').onclick=()=>doLogin(true);
   }catch(e){showLogin(true,'No se pudo cargar. Revisa tu conexión a internet y vuelve a abrir la app.')}
 })();
 /* ---------- Lectura de facturas con IA (Firebase AI Logic / Gemini) ---------- */
-async function readInvoice(prompt,o){const b=o.images[0];return aiJson(prompt,await toB64(b),isPdf(b)||b.type==='application/pdf'?'application/pdf':'image/jpeg')}
+async function readInvoice(prompt,o){
+  if(!fbApp)throw{code:'no-app'};
+  const ai=await import(FV+'firebase-ai.js'),inst=ai.getAI(fbApp,{backend:new ai.GoogleAIBackend()});
+  const b64=await new Promise((r,j)=>{const fr=new FileReader();fr.onload=()=>r(String(fr.result).split(',')[1]);fr.onerror=j;fr.readAsDataURL(o.images[0])});
+  let last;
+  for(const m of['gemini-flash-latest','gemini-2.5-flash']){
+    try{const model=ai.getGenerativeModel(inst,{model:m,generationConfig:{responseMimeType:'application/json'}});
+      const res=await model.generateContent([prompt,{inlineData:{data:b64,mimeType:'image/jpeg'}}]);
+      return JSON.parse(res.response.text())}
+    catch(e){last=e;if(!/not.?found|404|unsupported/i.test(String(e&&(e.message||e.code))))break}
+  }
+  throw last}
 function aiErr(e){const t=String(e&&(e.code||'')+' '+(e.message||''));
   if(/App Check/i.test(t))return'Firebase está exigiendo App Check para la IA. En Firebase → App Check → APIs → Firebase AI Logic, toca "Dejar de aplicar".';
   if(/api-not-enabled|firebasevertexai|AI Logic|PERMISSION_DENIED|has not been used|disabled/i.test(t))return'Falta activar la lectura con IA: en Firebase entra a "AI Logic", toca "Comenzar" y elige "Gemini Developer API".';
   if(/quota|429|RESOURCE_EXHAUSTED/i.test(t))return'Se alcanzó el límite gratuito de lecturas por ahora. Intenta en unos minutos.';
   if(/network|fetch/i.test(t))return'Sin conexión a internet.';
-  if(/timeout/.test(t))return'La lectura tardó demasiado y se detuvo. Intenta de nuevo.';
-  return'No se pudo leer el archivo. Prueba con una foto más clara.'}
+  return'No se pudo leer la factura. Prueba con una foto más clara.'}
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 addEventListener('online',()=>render());addEventListener('offline',()=>render());
 </script></body></html>
