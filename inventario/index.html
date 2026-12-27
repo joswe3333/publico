@@ -209,6 +209,34 @@ try{new PerformanceObserver(l=>l.getEntries().forEach(x=>{VD.n++;if(x.duration>V
 const seg=n=>n?(n/1000).toFixed(n<1000?2:1).replace('.',',')+' s':'—';
 function velTxt(){const N={stock:'Stock',ped:'Pedidos',com:'Compras',mov:'Movimiento',pro:'Pronóstico',fac:'Factura',imp:'Excel'},nv=performance.getEntriesByType('navigation')[0]||{};
   return[['Página recibida',seg(nv.responseEnd)],['Primera pantalla',seg(VD.first)],['Datos cargados',seg(VD.data)],['Pausa más larga',seg(VD.stall)+(VD.n?' ('+VD.n+' pausas)':'')],...Object.entries(VD.tabs).map(([k,v])=>['Dibujar '+(N[k]||k),seg(v)]),['Cantidad de datos',S.products.length+' productos, '+S.moves.length+' movimientos, '+S.orders.length+' pedidos, '+S.comp.length+' de compra'],['Equipo',(navigator.hardwareConcurrency||'?')+' núcleos, '+(navigator.deviceMemory?navigator.deviceMemory+' GB o más':'memoria sin dato')+', '+((navigator.userAgent.match(/(Edg|OPR|Firefox|Chrome|Version)\/(\d+)/)||[]).slice(1).join(' ')||'navegador sin dato')]]}
+// Poner todo el stock en cero. Las cantidades anteriores quedan en config/stockprev para poder deshacer.
+let zPrev=null,zAsk=false,zBusy=false;
+async function zLoad(){zAsk=true;try{const d=await db.collection('config').doc('stockprev').get();const x=d.exists?d.data():null;zPrev=x&&x.s&&Object.keys(x.s).length?x:null;if(tab==='imp')renderSoon()}catch(e){zAsk=false}}
+const zCard=()=>`<div class="card"><b>Poner todo el stock en cero</b><p class="mut">Deja en 0 la cantidad de todos los productos. No borra productos, precios, proveedores ni pedidos.</p><button id="z-go" style="color:var(--red)" ${zBusy?'disabled':''}>${zBusy?'Guardando…':'Poner todo en cero'}</button>${zPrev?`<p class="mut" style="margin:12px 0 8px">Última vez: ${esc(new Date(zPrev.ts).toLocaleString('es',{dateStyle:'medium',timeStyle:'short'}))}, ${Object.keys(zPrev.s).length} productos.</p><button id="z-un" ${zBusy?'disabled':''}>Deshacer y recuperar esas cantidades</button>`:''}</div>`;
+// Escribe producto y movimiento juntos, por grupos; el movimiento es un ajuste y no cuenta como salida en el pronóstico.
+// Cada grupo guarda en la misma operación cómo queda la copia para deshacer: si se corta a medias, igual calza.
+async function zWrite(L,note,prevAfter){const ts=Date.now(),by=who(),ops=L.map(({p,to})=>({p:{...p,stock:to},m:{id:uid(),pid:p.id,type:'ajuste',sg:to>=(+p.stock||0)?1:-1,qty:Math.abs(Math.round((to-(+p.stock||0))*1000)/1000),ts,note,by}}));
+  for(let i=0;i<ops.length;i+=200){const g=ops.slice(i,i+200),last=i+200>=ops.length,pv=prevAfter(g.map(o=>o.p.id),last);
+    if(db){const b=FX.writeBatch(FX.fs),r=FX.doc(FX.fs,...BASE,'config','stockprev');g.forEach(o=>{b.update(FX.doc(FX.fs,...BASE,'products',o.p.id),{stock:o.p.stock});b.set(FX.doc(FX.fs,...BASE,'moves',o.m.id),o.m)});if(pv)b.set(r,pv);else b.delete(r);await b.commit()}
+    else{g.forEach(o=>{S.products[S.products.findIndex(x=>x.id===o.p.id)]=o.p;S.moves.push(o.m)});S.products=S.products.slice();persist()}
+    zPrev=pv}}
+async function zGo(){
+  const L=S.products.filter(p=>(+p.stock||0)!==0).map(p=>({p,to:0}));if(!L.length)return tell('Todo el stock ya está en cero.');
+  if(db&&!navigator.onLine)return tell('Necesitas internet para hacer este cambio.');if(db&&!zAsk)await zLoad();
+  const pe=S.orders.filter(o=>o.status==='pendiente').length;
+  if(!await ask('Se pondrá en 0 el stock de '+L.length+' producto'+(L.length===1?'':'s')+'. Los locales verán 0 en bodega'+(pe?', y hay '+pe+' pedido'+(pe===1?'':'s')+' por entregar':'')+'. Podrás deshacerlo desde aquí.','Poner todo en cero'))return;
+  zBusy=true;render();
+  try{const old=new Map(L.map(x=>[x.p.id,x.p.stock])),ac=zPrev&&zPrev.open?{...zPrev.s}:{},t0=Date.now(),by=who();await zWrite(L,'Stock en cero',(ids,last)=>{ids.forEach(id=>{ac[id]=(ac[id]||0)+old.get(id)});return{ts:t0,by,open:!last,s:{...ac}}});msg('Stock en cero: '+L.length+' productos')}
+  catch(e){msg('No se completó ('+(e.code||'error')+'). Vuelve a intentarlo')}
+  finally{zBusy=false;render()}}
+async function zUndo(){if(!zPrev)return;const L=S.products.filter(p=>zPrev.s[p.id]).map(p=>({p,to:Math.round(((+p.stock||0)+zPrev.s[p.id])*1000)/1000}));
+  if(db&&!navigator.onLine)return tell('Necesitas internet para hacer este cambio.');
+  if(!L.length)return tell('Esos productos ya no existen.');
+  if(!await ask('Se devolverá a '+L.length+' producto'+(L.length===1?'':'s')+' la cantidad que tenía antes. Lo que hayas ingresado o sacado después se mantiene.','Recuperar cantidades'))return;
+  zBusy=true;render();
+  try{const pv=zPrev,re={...pv.s};await zWrite(L,'Deshacer stock en cero',(ids,last)=>{ids.forEach(id=>delete re[id]);return last?null:{...pv,s:{...re}}});msg('Cantidades recuperadas')}
+  catch(e){msg('No se completó ('+(e.code||'error')+'). Vuelve a intentarlo: seguirá donde quedó')}
+  finally{zBusy=false;render()}}
 const velCard=()=>`<div class="card"><b>Velocidad en este equipo</b><p class="mut">Sirve para encontrar por qué Kaizen está lenta. Recorre las pestañas y vuelve aquí.</p>${velTxt().map(([a,b])=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--bd)"><span class="mut">${a}</span><span style="text-align:right">${esc(b)}</span></div>`).join('')}<button id="vel-c" style="margin-top:10px">Copiar diagnóstico</button></div>`;
 function render(){const t=performance.now();render0();const k=role?tab:'';if(!VD.first&&role)VD.first=t;if(k){const d=performance.now()-t;if(!(VD.tabs[k]>d))VD.tabs[k]=d}}
 function render0(){
@@ -286,7 +314,8 @@ function render0(){
   // excel
   if(tab==='imp'){
   if(db&&!lu&&!rulesTry)checkRules();
-  $('t-imp').innerHTML=`<div class="card"><b>Carga masiva de productos</b><p class="mut">Columnas: Producto, Categoría, Unidad, Stock, Mínimo, Vence (AAAA-MM-DD) y Locales (separados por ; o "Todos"). Los salones y bares ven lo mismo que su local (Salón Tanta y Bar Tanta ven lo de Tanta). Si el producto ya existe, solo se actualiza su columna Locales.</p><div class="row"><button id="tpl">Descargar plantilla</button><input id="file" type="file" accept=".xlsx,.xls,.csv"></div></div><div class="card"><b>Importar respaldo</b><p class="mut">Carga el archivo respaldo-inventario.json para traer los productos, pedidos y sinónimos de la versión anterior. Si un dato ya existe, se reemplaza por el del respaldo.</p><input id="bak" type="file" accept=".json,application/json"></div>${velCard()}${usrCard()}${lu?'':eqCard()}${avCard(true)}<div class="card"><b>Cuenta</b><p class="mut">Conectado como ${esc(window.__who||'')}.</p><button id="lout">Cerrar sesión en este dispositivo</button></div>`;
+  if(db&&!lu&&!zAsk)zLoad();
+  $('t-imp').innerHTML=`<div class="card"><b>Carga masiva de productos</b><p class="mut">Columnas: Producto, Categoría, Unidad, Stock, Mínimo, Vence (AAAA-MM-DD) y Locales (separados por ; o "Todos"). Los salones y bares ven lo mismo que su local (Salón Tanta y Bar Tanta ven lo de Tanta). Si el producto ya existe, solo se actualiza su columna Locales.</p><div class="row"><button id="tpl">Descargar plantilla</button><input id="file" type="file" accept=".xlsx,.xls,.csv"></div></div><div class="card"><b>Importar respaldo</b><p class="mut">Carga el archivo respaldo-inventario.json para traer los productos, pedidos y sinónimos de la versión anterior. Si un dato ya existe, se reemplaza por el del respaldo.</p><input id="bak" type="file" accept=".json,application/json"></div>${lu?'':zCard()}${velCard()}${usrCard()}${lu?'':eqCard()}${avCard(true)}<div class="card"><b>Cuenta</b><p class="mut">Conectado como ${esc(window.__who||'')}.</p><button id="lout">Cerrar sesión en este dispositivo</button></div>`;
   }
 }
 // Prioridad por local: la estrella manda; si nadie la tocó, cuenta lo que el local ya pidió.
@@ -935,6 +964,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.ho){hopen=hopen===t.dataset.ho?'':t.dataset.ho;$('hlist').innerHTML=histList();const b=[...document.querySelectorAll('[data-ho]')].find(x=>x.dataset.ho===t.dataset.ho);if(b)b.focus({preventScroll:true});return}
   if(t.id==='av-on')return avTurnOn();if(t.id==='av-off')return avTurnOff();
   if(t.id==='hretry'){loadHist();return}
+  if(t.id==='z-go')return zGo();if(t.id==='z-un')return zUndo();
   if(t.id==='vel-c'){t.textContent=await copy(velTxt().map(x=>x.join(': ')).join('\n'))?'Copiado ✓':'No se pudo copiar';return}
   if(t.dataset.more){const k=t.dataset.more;lim[k]+=150;if(k==='ol')$('olist').innerHTML=orderList();else render();return}
   if(t.id==='st-more'){stN+=200;render();return}
@@ -1127,7 +1157,7 @@ $('lReset').onclick=()=>doLogin(true);
     fbAuth=au.getAuth(fbApp);FX={...ap,...au,...st,fs};
     au.onAuthStateChanged(fbAuth,u=>{
       unsubs.forEach(f=>f());unsubs=[];lu=null;
-      if(!u){db=null;dbReady=false;role=null;myloc='';fl='';pl=LOC[0];draft={};sv();gs={step:'role',msg:''};S.products=[];S.moves=[];S.orders=[];S.pron=[];S.cr_proveedores=[];S.comp=[];S.oc=[];csel={};kpm=null;ktx='';kmsg='';pm=null;ptx='';pmsg='';S.syn=[];S.arch=[];S.fav={};S.usr=[];S.eq={};for(const k in pinMem)delete pinMem[k];rulesOk=null;rulesTry=false;seenCol.clear();
+      if(!u){db=null;dbReady=false;role=null;myloc='';fl='';pl=LOC[0];draft={};sv();gs={step:'role',msg:''};S.products=[];S.moves=[];S.orders=[];S.pron=[];S.cr_proveedores=[];S.comp=[];S.oc=[];csel={};kpm=null;ktx='';kmsg='';pm=null;ptx='';pmsg='';S.syn=[];S.arch=[];S.fav={};S.usr=[];S.eq={};for(const k in pinMem)delete pinMem[k];rulesOk=null;rulesTry=false;zPrev=null;zAsk=false;seenCol.clear();
         showLogin(true,outMsg||'Entra con el usuario de tu local o con la cuenta de la empresa.');outMsg='';loadAcc();render();return}
       window.__who=u.email;
       if(!u.email.endsWith(LDOM)){start(null);return}
