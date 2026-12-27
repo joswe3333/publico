@@ -203,7 +203,15 @@ const dfmt=d=>Number.isFinite(d)?Math.floor(d)+' d':'sin salidas';
 // Listas largas por partes: se dibujan las primeras filas y un botón trae más.
 const LIM0={ol:60,com:60,pro:100,oc:20},lim={...LIM0};const more=(k,n)=>n>lim[k]?`<button data-more="${k}" style="width:100%;margin-top:10px">Mostrar más (${n-lim[k]} por ver)</button>`:'';
 let stN=100,rTimer=0;function renderSoon(){if(!rTimer)rTimer=setTimeout(()=>{rTimer=0;render()},60)}
-function render(){
+// Diagnóstico de velocidad: tiempos reales de este equipo. Se ve en Excel y no sale del equipo.
+const VD={t0:Date.now(),first:0,data:0,tabs:{},stall:0,n:0};
+try{new PerformanceObserver(l=>l.getEntries().forEach(x=>{VD.n++;if(x.duration>VD.stall)VD.stall=x.duration})).observe({type:'longtask',buffered:true})}catch(e){}
+const seg=n=>n?(n/1000).toFixed(n<1000?2:1).replace('.',',')+' s':'—';
+function velTxt(){const N={stock:'Stock',ped:'Pedidos',com:'Compras',mov:'Movimiento',pro:'Pronóstico',fac:'Factura',imp:'Excel'},nv=performance.getEntriesByType('navigation')[0]||{};
+  return[['Página recibida',seg(nv.responseEnd)],['Primera pantalla',seg(VD.first)],['Datos cargados',seg(VD.data)],['Pausa más larga',seg(VD.stall)+(VD.n?' ('+VD.n+' pausas)':'')],...Object.entries(VD.tabs).map(([k,v])=>['Dibujar '+(N[k]||k),seg(v)]),['Cantidad de datos',S.products.length+' productos, '+S.moves.length+' movimientos, '+S.orders.length+' pedidos, '+S.comp.length+' de compra'],['Equipo',(navigator.hardwareConcurrency||'?')+' núcleos, '+(navigator.deviceMemory?navigator.deviceMemory+' GB o más':'memoria sin dato')+', '+((navigator.userAgent.match(/(Edg|OPR|Firefox|Chrome|Version)\/(\d+)/)||[]).slice(1).join(' ')||'navegador sin dato')]]}
+const velCard=()=>`<div class="card"><b>Velocidad en este equipo</b><p class="mut">Sirve para encontrar por qué Kaizen está lenta. Recorre las pestañas y vuelve aquí.</p>${velTxt().map(([a,b])=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--bd)"><span class="mut">${a}</span><span style="text-align:right">${esc(b)}</span></div>`).join('')}<button id="vel-c" style="margin-top:10px">Copiar diagnóstico</button></div>`;
+function render(){const t=performance.now();render0();const k=role?tab:'';if(!VD.first&&role)VD.first=t;if(k){const d=performance.now()-t;if(!(VD.tabs[k]>d))VD.tabs[k]=d}}
+function render0(){
   if(rTimer){clearTimeout(rTimer);rTimer=0}bMemo.clear();
   $('mode').className='sync'+(db?' live':'');$('mode').textContent=(db?(navigator.onLine&&netOk?'Compartido en tiempo real':'Sin conexión: se sube al reconectar'):'Conectando…')+(msgTxt?' · '+msgTxt:'');
   const adv=role!=='sol',gated=!role;
@@ -278,7 +286,7 @@ function render(){
   // excel
   if(tab==='imp'){
   if(db&&!lu&&!rulesTry)checkRules();
-  $('t-imp').innerHTML=`<div class="card"><b>Carga masiva de productos</b><p class="mut">Columnas: Producto, Categoría, Unidad, Stock, Mínimo, Vence (AAAA-MM-DD) y Locales (separados por ; o "Todos"). Los salones y bares ven lo mismo que su local (Salón Tanta y Bar Tanta ven lo de Tanta). Si el producto ya existe, solo se actualiza su columna Locales.</p><div class="row"><button id="tpl">Descargar plantilla</button><input id="file" type="file" accept=".xlsx,.xls,.csv"></div></div><div class="card"><b>Importar respaldo</b><p class="mut">Carga el archivo respaldo-inventario.json para traer los productos, pedidos y sinónimos de la versión anterior. Si un dato ya existe, se reemplaza por el del respaldo.</p><input id="bak" type="file" accept=".json,application/json"></div>${usrCard()}${lu?'':eqCard()}${avCard(true)}<div class="card"><b>Cuenta</b><p class="mut">Conectado como ${esc(window.__who||'')}.</p><button id="lout">Cerrar sesión en este dispositivo</button></div>`;
+  $('t-imp').innerHTML=`<div class="card"><b>Carga masiva de productos</b><p class="mut">Columnas: Producto, Categoría, Unidad, Stock, Mínimo, Vence (AAAA-MM-DD) y Locales (separados por ; o "Todos"). Los salones y bares ven lo mismo que su local (Salón Tanta y Bar Tanta ven lo de Tanta). Si el producto ya existe, solo se actualiza su columna Locales.</p><div class="row"><button id="tpl">Descargar plantilla</button><input id="file" type="file" accept=".xlsx,.xls,.csv"></div></div><div class="card"><b>Importar respaldo</b><p class="mut">Carga el archivo respaldo-inventario.json para traer los productos, pedidos y sinónimos de la versión anterior. Si un dato ya existe, se reemplaza por el del respaldo.</p><input id="bak" type="file" accept=".json,application/json"></div>${velCard()}${usrCard()}${lu?'':eqCard()}${avCard(true)}<div class="card"><b>Cuenta</b><p class="mut">Conectado como ${esc(window.__who||'')}.</p><button id="lout">Cerrar sesión en este dispositivo</button></div>`;
   }
 }
 // Prioridad por local: la estrella manda; si nadie la tocó, cuenta lo que el local ya pidió.
@@ -681,23 +689,27 @@ const gk=g=>g.map(p=>p.id).sort().join(',');
 const getIgn=()=>{try{return JSON.parse(localStorage.getItem('ign')||'[]')}catch(e){return[]}};
 let simC={k:null,g:null};
 // Agrupa solo cuando cambia algún nombre; la comparación es cara con muchos productos.
-function simGroups(){const k=S.products.map(p=>p.id+'\t'+p.name).join('\n');if(simC.k!==k)simC={k,g:simCalc().map(g=>g.map(p=>p.id))};
+const simKey=()=>S.products.map(p=>p.id+'\t'+p.name).join('\n');let simT=0;
+function simGroups(){const k=simKey();if(simC.k!==k)simC={k,g:simCalc().map(g=>g.map(p=>p.id))};
   return simC.g.map(g=>g.map(prodOf).filter(Boolean)).filter(g=>g.length>1)}
 function simCalc(){
-  const P=S.products.map(p=>{const k=clean(p.name);return{p,k,w:k.split(' ')}}),par=P.map((_,i)=>i),f=i=>par[i]===i?i:(par[i]=f(par[i]));
+  const P=S.products.map(p=>{const k=clean(p.name);let m=0;for(let i=0;i<k.length;i++){const c=k.charCodeAt(i)-97;if(c>=0&&c<26)m|=1<<c}return{p,k,w:[...new Set(k.split(' '))],m}}),par=P.map((_,i)=>i),f=i=>{while(par[i]!==i)i=par[i]=par[par[i]];return i};
   const lev=(a,b)=>{const m=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let pv=m[0];m[0]=i;for(let j=1;j<=b.length;j++){const t=m[j];m[j]=Math.min(m[j]+1,m[j-1]+1,pv+(a[i-1]===b[j-1]?0:1));pv=t}}return m[b.length]};
-  for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++){
-    const a=P[i].k,b=P[j].k;if(!a||!b)continue;
-    const wa=P[i].w,wb=P[j].w,mn=Math.min(a.length,b.length),lim=Math.max(1,Math.floor(mn/6));
-    const sub=wa.every(w=>wb.includes(w))||wb.every(w=>wa.includes(w));
-    const typo=!sub&&mn>=5&&Math.abs(a.length-b.length)<=lim&&lev(a,b)<=lim;
-    if(sub||typo)par[f(i)]=f(j);
-  }
+  const bits=x=>{x-=x>>>1&0x55555555;x=(x&0x33333333)+(x>>>2&0x33333333);return(x+(x>>>4)&0x0f0f0f0f)*0x01010101>>>24};
+  // 1) Un nombre contenido en otro ("tomate" y "tomate cherry"): se busca solo entre los que comparten su palabra menos común.
+  const ix=new Map();P.forEach((x,i)=>{if(x.k)x.w.forEach(w=>{const a=ix.get(w);if(a)a.push(i);else ix.set(w,[i])})});
+  P.forEach((x,i)=>{if(!x.k)return;let c=null;for(const w of x.w){const a=ix.get(w);if(!c||a.length<c.length)c=a}for(const j of c)if(j!==i&&f(i)!==f(j)&&x.w.every(w=>P[j].w.includes(w)))par[f(i)]=f(j)});
+  // 2) Errores de tipeo: solo entre nombres de largo parecido y casi las mismas letras.
+  const O=P.map((_,i)=>i).filter(i=>P[i].k.length>=5).sort((a,b)=>P[a].k.length-P[b].k.length);
+  for(let a=0;a<O.length;a++){const A=P[O[a]],n=A.k.length,lim=Math.max(1,Math.floor(n/6));
+    for(let b=a+1;b<O.length;b++){const B=P[O[b]];if(B.k.length-n>lim)break;if(bits(A.m^B.m)>2*lim||f(O[a])===f(O[b]))continue;if(lev(A.k,B.k)<=lim)par[f(O[a])]=f(O[b])}}
   const g={};P.forEach((x,i)=>{(g[f(i)]=g[f(i)]||[]).push(x.p)});
   return Object.values(g).filter(a=>a.length>1)}
 function dupCard(){
   if(role==='sol')return'';
-  const ign=getIgn(),gs=simGroups().filter(g=>!ign.includes(gk(g)));
+  // Si cambiaron los nombres, se calcula después de mostrar la pantalla.
+  if(simC.k!==simKey()){if(!simT)simT=setTimeout(()=>{simT=0;simGroups();if(tab==='stock'&&role==='adv')renderSoon()},400);if(!simC.g)return''}
+  const ign=getIgn(),gs=simC.g.map(g=>g.map(prodOf).filter(Boolean)).filter(g=>g.length>1).filter(g=>!ign.includes(gk(g)));
   if(!gs.length)return'';
   return `<div class="card"><b>Productos parecidos (${gs.length})</b><p class="mut">Estos nombres se parecen. Elige cu\u00e1l queda y los dem\u00e1s se unen en \u00e9l, sumando su stock.</p>${gs.map(g=>{const best=g.slice().sort((a,b)=>a.name.length-b.name.length||b.stock-a.stock)[0],k=gk(g);return `<div style="border-top:1px solid var(--bd);padding:10px 0"><div class="mut" style="margin-bottom:8px">${g.map(p=>esc(p.name)+' ('+fmt(p.stock)+' '+esc(p.unit)+')').join(' \u00b7 ')}</div><div class="row"><select class="dk" data-g="${esc(k)}">${g.map(p=>`<option value="${esc(p.id)}" ${p.id===best.id?'selected':''}>Queda: ${esc(p.name)}</option>`).join('')}</select><button class="pri" data-merge="${esc(k)}">Unir en uno</button><button data-ign="${esc(k)}">No son iguales</button></div></div>`}).join('')}</div>`}
 async function mergeProd(T,src){
@@ -923,6 +935,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.ho){hopen=hopen===t.dataset.ho?'':t.dataset.ho;$('hlist').innerHTML=histList();const b=[...document.querySelectorAll('[data-ho]')].find(x=>x.dataset.ho===t.dataset.ho);if(b)b.focus({preventScroll:true});return}
   if(t.id==='av-on')return avTurnOn();if(t.id==='av-off')return avTurnOff();
   if(t.id==='hretry'){loadHist();return}
+  if(t.id==='vel-c'){t.textContent=await copy(velTxt().map(x=>x.join(': ')).join('\n'))?'Copiado ✓':'No se pudo copiar';return}
   if(t.dataset.more){const k=t.dataset.more;lim[k]+=150;if(k==='ol')$('olist').innerHTML=orderList();else render();return}
   if(t.id==='st-more'){stN+=200;render();return}
   if(t.id==='newp'){tab='mov';render();const i=$('np');if(i){i.scrollIntoView();i.focus()}return}
@@ -1133,7 +1146,7 @@ $('lReset').onclick=()=>doLogin(true);
       if(!l&&new URLSearchParams(location.search).get('t')==='ped')tab='ped';
       showLogin(false);render();avStart(l);
       const cut=new Date(Date.now()-30*DAY).toLocaleDateString('en-CA');
-      (l?['products','orders']:['products','moves','orders','syn','pron','comp','oc','cr_proveedores']).forEach(col=>{const ref=col==='pron'?db.collection(col).where('wk','>=',new Date(Date.now()-90*DAY).toLocaleDateString('en-CA')):col==='moves'?db.collection(col).where('ts','>=',Date.now()-60*DAY):col!=='orders'?db.collection(col):l?db.collection(col).where('local','==',l):db.collection(col).where('date','>=',cut);unsubs.push(ref.onSnapshot(s=>{if(s.same&&seenCol.has(col)){if(col==='products'){const k=!s.metadata.fromCache;if(k!==netOk){netOk=k;renderSoon()}}return}const a=s.docs.map(d=>d.data());if(col==='orders'){const ids=new Set(a.map(x=>x.id));S.live=a;S.orders=[...a,...S.arch.filter(x=>!ids.has(x.id))]}else S[col]=a;seenCol.add(col);if(col==='products')netOk=!(s.metadata&&s.metadata.fromCache);dbReady=true;renderSoon()},e=>{msg('No se pudieron leer los datos ('+e.code+'). Revisa las reglas de Firestore.')}))});
+      (l?['products','orders']:['products','moves','orders','syn','pron','comp','oc','cr_proveedores']).forEach(col=>{const ref=col==='pron'?db.collection(col).where('wk','>=',new Date(Date.now()-90*DAY).toLocaleDateString('en-CA')):col==='moves'?db.collection(col).where('ts','>=',Date.now()-60*DAY):col!=='orders'?db.collection(col):l?db.collection(col).where('local','==',l):db.collection(col).where('date','>=',cut);unsubs.push(ref.onSnapshot(s=>{if(s.same&&seenCol.has(col)){if(col==='products'){const k=!s.metadata.fromCache;if(k!==netOk){netOk=k;renderSoon()}}return}const a=s.docs.map(d=>d.data());if(col==='orders'){const ids=new Set(a.map(x=>x.id));S.live=a;S.orders=[...a,...S.arch.filter(x=>!ids.has(x.id))]}else S[col]=a;seenCol.add(col);if(col==='products')netOk=!(s.metadata&&s.metadata.fromCache);dbReady=true;if(col==='products')VD.data=performance.now();renderSoon()},e=>{msg('No se pudieron leer los datos ('+e.code+'). Revisa las reglas de Firestore.')}))});
       unsubs.push(db.collection('config').doc('favoritos').onSnapshot(d=>{S.fav=d;renderSoon()},e=>msg('No se pudieron leer los favoritos ('+e.code+')')));
       if(!l){unsubs.push(db.collection('usuarios').onSnapshot(s=>{S.usr=s.docs.map(d=>({...d.data(),id:d.id}));renderSoon()},()=>{}));unsubs.push(db.collection('config').doc('equipo').onSnapshot(d=>{S.eq=d;renderSoon()},()=>{}))}
     }
